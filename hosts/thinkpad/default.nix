@@ -66,7 +66,10 @@
     # Reusable Qubes-style GUI AppVMs (KVM + Waypipe + PipeWire-Pulse audio, persistent isolated /home/app).
     # Discord is wrapped by default (`Discord (MicroVM)` in launcher or `appvm run discord`).
     appVms = {
-      discord.enable = true;
+      discord = {
+        enable = true;
+        autostart = false; # Flip true to auto-launch appvm-discord.service on graphical login
+      };
       # Example — wrap another app in ~10 lines:
       # signal = {
       #   desktopName = "Signal (MicroVM)";

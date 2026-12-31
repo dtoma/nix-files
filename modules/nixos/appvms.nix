@@ -28,6 +28,7 @@ let
           sshPort
           audio
           autoStop
+          autostart
           persistentHome
           ;
       }) enabledAppVms
@@ -101,49 +102,94 @@ let
         wait_ssh "$name" "$port"
       }
 
+      run_foreground() {
+        local name="$1"
+        local desktop_name port audio auto_stop status
+        desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
+        port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
+        audio="$(jq -r --arg n "$name" '.[$n].audio' "$REGISTRY")"
+        auto_stop="$(jq -r --arg n "$name" '.[$n].autoStop' "$REGISTRY")"
+
+        ensure_started "$name" "$desktop_name" "$port"
+
+        mapfile -t opts < <(ssh_opts "$port")
+        if [[ "$audio" == "true" && -S "''${XDG_RUNTIME_DIR:-}/pulse/native" ]]; then
+          opts+=(-R "/home/app/.pulse-native:''${XDG_RUNTIME_DIR}/pulse/native")
+        fi
+
+        set +e
+        waypipe -c none --no-gpu ssh "''${opts[@]}" app@127.0.0.1 -- /etc/appvm-launch
+        status=$?
+        set -e
+
+        if [[ "$auto_stop" == "true" ]]; then
+          systemctl stop "microvm@''${name}.service" >/dev/null 2>&1 || true
+          notify "$desktop_name stopped" "MicroVM shut down and RAM reclaimed"
+        fi
+        return "$status"
+      }
+
       cmd="''${1:-}"
       case "$cmd" in
         list)
-          jq -r 'to_entries[] | "\(.key)\t\(.value.desktopName)\tport=\(.value.sshPort)\taudio=\(.value.audio)\tpersistent=\(.value.persistentHome)"' "$REGISTRY" |
-            while IFS=$'\t' read -r name label port audio persist; do
-              state="$(systemctl is-active "microvm@''${name}.service" 2>/dev/null || true)"
-              printf "%-14s %-22s [%-8s] %s %s %s\n" "$name" "$label" "$state" "$port" "$audio" "$persist"
+          jq -r 'to_entries[] | "\(.key)\t\(.value.desktopName)\tport=\(.value.sshPort)\taudio=\(.value.audio)\tautostart=\(.value.autostart)"' "$REGISTRY" |
+            while IFS=$'\t' read -r name label port audio autostart; do
+              gui_state="$(systemctl --user is-active "appvm-''${name}.service" 2>/dev/null || true)"
+              vm_state="$(systemctl is-active "microvm@''${name}.service" 2>/dev/null || true)"
+              printf "%-12s %-20s [gui:%-8s vm:%-8s] %s %s %s\n" "$name" "$label" "$gui_state" "$vm_state" "$port" "$audio" "$autostart"
             done
           ;;
-        run)
+        run | start)
           name="''${2:-}"
           if [[ -z "$name" ]]; then
-            echo "Usage: appvm run <name> [--keep-running]" >&2
+            echo "Usage: appvm run <name> [--foreground]" >&2
             exit 1
           fi
           require_vm "$name"
-          keep_running=false
-          if [[ "''${3:-}" == "--keep-running" ]]; then
-            keep_running=true
+
+          if [[ "''${3:-}" == "--foreground" || "''${3:-}" == "-f" ]]; then
+            run_foreground "$name"
+            exit 0
           fi
 
-          desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
-          port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
-          audio="$(jq -r --arg n "$name" '.[$n].audio' "$REGISTRY")"
-          auto_stop="$(jq -r --arg n "$name" '.[$n].autoStop' "$REGISTRY")"
-
-          ensure_started "$name" "$desktop_name" "$port"
-
-          mapfile -t opts < <(ssh_opts "$port")
-          if [[ "$audio" == "true" && -S "''${XDG_RUNTIME_DIR:-}/pulse/native" ]]; then
-            opts+=(-R "/home/app/.pulse-native:''${XDG_RUNTIME_DIR}/pulse/native")
+          systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR >/dev/null 2>&1 || true
+          if systemctl --user is-active --quiet "appvm-''${name}.service"; then
+            echo "appvm-''${name}.service is already running (logs: appvm logs $name -f)"
+            exit 0
           fi
 
-          set +e
-          waypipe -c none --no-gpu ssh "''${opts[@]}" app@127.0.0.1 -- /etc/appvm-launch
-          status=$?
-          set -e
-
-          if [[ "$auto_stop" == "true" && "$keep_running" == "false" ]]; then
-            systemctl stop "microvm@''${name}.service" >/dev/null 2>&1 || true
-            notify "$desktop_name stopped" "MicroVM shut down and RAM reclaimed"
+          systemctl --user start "appvm-''${name}.service"
+          echo "Started appvm-''${name}.service (logs: appvm logs $name -f)"
+          ;;
+        _exec)
+          name="''${2:-}"
+          require_vm "$name"
+          run_foreground "$name"
+          ;;
+        logs)
+          name="''${2:-}"
+          if [[ -z "$name" ]]; then
+            echo "Usage: appvm logs <name> [journalctl args, e.g. -f]" >&2
+            exit 1
           fi
-          exit "$status"
+          require_vm "$name"
+          shift 2
+          if [[ $# -eq 0 ]]; then
+            exec journalctl --user -u "appvm-''${name}.service" -n 100 --no-pager
+          else
+            exec journalctl --user -u "appvm-''${name}.service" "$@"
+          fi
+          ;;
+        restart)
+          name="''${2:-}"
+          if [[ -z "$name" ]]; then
+            echo "Usage: appvm restart <name>" >&2
+            exit 1
+          fi
+          require_vm "$name"
+          systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR >/dev/null 2>&1 || true
+          systemctl --user restart "appvm-''${name}.service"
+          echo "Restarted appvm-''${name}.service"
           ;;
         shell)
           name="''${2:-}"
@@ -165,8 +211,9 @@ let
             exit 1
           fi
           require_vm "$name"
-          systemctl stop "microvm@''${name}.service"
-          echo "Stopped microvm@''${name}.service"
+          systemctl --user stop "appvm-''${name}.service" >/dev/null 2>&1 || true
+          systemctl stop "microvm@''${name}.service" >/dev/null 2>&1 || true
+          echo "Stopped appvm-''${name}.service and microvm@''${name}.service"
           ;;
         status)
           name="''${2:-}"
@@ -175,6 +222,10 @@ let
             exit 1
           fi
           require_vm "$name"
+          echo "=== User GUI Session (appvm-''${name}.service) ==="
+          systemctl --user status "appvm-''${name}.service" --no-pager || true
+          echo ""
+          echo "=== KVM Hypervisor (microvm@''${name}.service) ==="
           systemctl status "microvm@''${name}.service" --no-pager || true
           ;;
         reset)
@@ -184,7 +235,8 @@ let
             exit 1
           fi
           require_vm "$name"
-          systemctl stop "microvm@''${name}.service" || true
+          systemctl --user stop "appvm-''${name}.service" >/dev/null 2>&1 || true
+          systemctl stop "microvm@''${name}.service" >/dev/null 2>&1 || true
           img="/var/lib/microvms/''${name}/home.img"
           if [[ -f "$img" ]]; then
             echo "Wiping persistent state image $img..."
@@ -197,11 +249,13 @@ let
         *)
           cat <<'EOF'
       Usage:
-        appvm list                        # List configured AppVMs and running state
-        appvm run <name> [--keep-running] # Launch GUI app in isolated KVM MicroVM
+        appvm list                        # List configured AppVMs and GUI/VM state
+        appvm run <name> [--foreground]   # Launch AppVM via systemd --user (returns immediately)
+        appvm logs <name> [-f]            # View/follow centralized journald logs
+        appvm restart <name>              # Restart the AppVM GUI session
+        appvm stop <name>                 # Stop GUI session and power off MicroVM
+        appvm status <name>               # Show both user & hypervisor systemd status
         appvm shell <name>                # Open shell inside the AppVM
-        appvm stop <name>                 # Power off AppVM (ephemeral root discarded)
-        appvm status <name>               # Show systemd service status
         appvm reset <name>                # Stop AppVM and wipe its persistent home.img
       EOF
           exit 1
@@ -442,6 +496,11 @@ let
           default = true;
           description = "Automatically power off the MicroVM when the app exits to reclaim 100% of RAM.";
         };
+        autostart = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Automatically launch appvm-<name>.service on graphical Wayland login.";
+        };
         extraGuestConfig = lib.mkOption {
           type = lib.types.deferredModule;
           default = { };
@@ -458,7 +517,8 @@ in
     description = ''
       Reusable Qubes-style GUI AppVMs running under KVM (`microvm.nix` + `waypipe` + optional
       PipeWire audio forwarding). Add any new app as an attribute set here to automatically get
-      a hardened MicroVM, persistent isolated `/home/app`, `appvm run <name>`, and desktop icon.
+      a hardened MicroVM, systemd user service (`appvm-<name>.service`) with journald logging,
+      persistent isolated `/home/app`, `appvm run <name>`, and desktop icon.
     '';
   };
 
@@ -482,6 +542,7 @@ in
         homeSizeMiB = lib.mkDefault 2048;
         audio = lib.mkDefault true;
         autoStop = lib.mkDefault true;
+        autostart = lib.mkDefault false;
         packages = lib.mkDefault [ pkgs.discord ];
         command = lib.mkDefault ''
           mkdir -p "$HOME/.config/discord"
@@ -550,6 +611,31 @@ in
             after = [ "microvm-appvm-key.service" ];
           };
         };
+
+      # Per-AppVM systemd --user services: non-blocking launch, centralized journald logging,
+      # automatic VM power-off on session logout/close, and optional login autostart.
+      systemd.user.services = lib.mapAttrs' (
+        name: vm:
+        lib.nameValuePair "appvm-${name}" {
+          description = "${vm.desktopName} (Waypipe GUI session)";
+          partOf = [ "graphical-session.target" ];
+          after = [
+            "graphical-session.target"
+            "pipewire-pulse.service"
+          ];
+          wantedBy = lib.optionals vm.autostart [ "graphical-session.target" ];
+          serviceConfig = {
+            Type = "simple";
+            ExecStart = "${appVmCli}/bin/appvm _exec ${name}";
+            KillMode = "control-group";
+            Restart = "no";
+            SyslogIdentifier = "appvm-${name}";
+          }
+          // lib.optionalAttrs vm.autoStop {
+            ExecStopPost = "-${pkgs.systemd}/bin/systemctl stop microvm@${name}.service";
+          };
+        }
+      ) enabledAppVms;
 
       # Allow @wheel users to start/stop microvm@*.service without sudo prompts so clicking an
       # AppVM icon in Noctalia, GNOME, or KDE works seamlessly.
