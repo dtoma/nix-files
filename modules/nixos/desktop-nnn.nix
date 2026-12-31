@@ -1,4 +1,8 @@
-{ pkgs, ... }:
+{
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   # Swanky NNN Stack (NixOS + Niri + Noctalia) as primary Wayland session,
@@ -25,6 +29,9 @@
 
   # Fallback 2: KDE Plasma 6 Wayland.
   services.desktopManager.plasma6.enable = true;
+
+  # Resolve GNOME (seahorse) vs KDE Plasma 6 (ksshaskpass) option collision on askPassword.
+  programs.ssh.askPassword = lib.mkForce "${pkgs.seahorse}/libexec/seahorse/ssh-askpass";
 
   # Trim noisy stock desktop games/tour bloat while keeping both fallbacks complete.
   environment.gnome.excludePackages = with pkgs; [
