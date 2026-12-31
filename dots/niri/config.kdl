@@ -92,7 +92,7 @@ screenshot-path "~/Pictures/Screenshots/Screenshot-%Y-%m-%d_%H-%M-%S.png"
 binds {
     // Core launchers & apps
     Mod+Return { spawn "ghostty"; }
-    Mod+Space { spawn "noctalia" "ipc" "call" "launcher" "toggle"; }
+    Mod+Space { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
     Mod+D { spawn "fuzzel"; }
     Mod+B { spawn "firefox"; }
     Mod+E { spawn "nautilus"; }
