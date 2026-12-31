@@ -542,7 +542,7 @@ in
 
       # Allow @wheel users to start/stop microvm@*.service without sudo prompts so clicking an
       # AppVM icon in Noctalia, GNOME, or KDE works seamlessly.
-      security.polkit.extraRules = ''
+      security.polkit.extraConfig = ''
         polkit.addRule(function(action, subject) {
           if (action.id == "org.freedesktop.systemd1.manage-units" &&
               /^microvm@[a-z0-9-]+\.service$/.test(action.lookup("unit")) &&
