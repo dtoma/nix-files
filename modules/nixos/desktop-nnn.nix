@@ -76,17 +76,23 @@
     };
   };
 
+  # Ensure Polkit & Secret Service (GNOME Keyring) are available inside Niri for Wi-Fi secrets.
+  security.polkit.enable = true;
+  services.gnome.gnome-keyring.enable = true;
+
   # Core apps & Niri Wayland companions (XWayland via xwayland-satellite, clipboard, auth agent).
   programs.firefox.enable = true;
 
   environment.systemPackages = with pkgs; [
     alacritty
+    brightnessctl
     cliphist
     discord
     fuzzel
     kitty
     mako
     nautilus
+    polkit_gnome
     swayidle
     swaylock
     wl-clipboard

@@ -58,10 +58,28 @@
       LC_TELEPHONE = "en_US.UTF-8";
       LC_TIME = "en_US.UTF-8";
     };
+    # Native Wayland Chinese Pinyin input via Fcitx5 (works cleanly across Niri, GNOME, and KDE
+    # without IBus's non-GNOME Wayland notification spam). Toggle with Ctrl+Space.
     inputMethod = {
       enable = true;
-      type = "ibus";
-      ibus.engines = with pkgs.ibus-engines; [ pinyin ];
+      type = "fcitx5";
+      fcitx5 = {
+        waylandFrontend = true;
+        addons = with pkgs; [
+          qt6Packages.fcitx5-chinese-addons
+          fcitx5-gtk
+        ];
+        settings.inputMethod = {
+          GroupOrder."0" = "Default";
+          "Groups/0" = {
+            Name = "Default";
+            "Default Layout" = "gb";
+            DefaultIM = "keyboard-gb";
+          };
+          "Groups/0/Items/0".Name = "keyboard-gb";
+          "Groups/0/Items/1".Name = "pinyin";
+        };
+      };
     };
   };
 

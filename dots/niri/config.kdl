@@ -24,16 +24,14 @@ input {
     focus-follows-mouse max-scroll-amount="10%"
 }
 
-// Start XWayland, Noctalia Shell (scoped strictly to Niri!), and IBus for Chinese Pinyin input.
+// Start XWayland, Noctalia Shell (scoped strictly to Niri!), Polkit agent, and Fcitx5 (Chinese Pinyin).
 spawn-at-startup "xwayland-satellite"
 spawn-at-startup "noctalia"
-spawn-at-startup "ibus-daemon" "-drxR"
+spawn-at-startup "fcitx5" "-d"
 
 environment {
     DISPLAY ":0"
-    GTK_IM_MODULE "ibus"
-    QT_IM_MODULE "ibus"
-    XMODIFIERS "@im=ibus"
+    XMODIFIERS "@im=fcitx"
     NIXOS_OZONE_WL "1"
 }
 
@@ -150,6 +148,8 @@ binds {
     XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "0.05-"; }
     XF86AudioMute        allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
     XF86AudioMicMute     allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"; }
+    XF86MonBrightnessUp   allow-when-locked=true { spawn "brightnessctl" "set" "+5%"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "set" "5%-"; }
 
     // Exit Niri back to GDM (to switch to GNOME or KDE Plasma fallback anytime)
     Mod+Shift+E { quit; }
