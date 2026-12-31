@@ -29,7 +29,6 @@ let
           audio
           autoStop
           persistentHome
-          command
           ;
       }) enabledAppVms
     )
@@ -39,6 +38,7 @@ let
     name = "appvm";
     runtimeInputs = with pkgs; [
       coreutils
+      gnused
       jq
       libnotify
       openssh
@@ -126,21 +126,16 @@ let
           port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
           audio="$(jq -r --arg n "$name" '.[$n].audio' "$REGISTRY")"
           auto_stop="$(jq -r --arg n "$name" '.[$n].autoStop' "$REGISTRY")"
-          guest_cmd="$(jq -r --arg n "$name" '.[$n].command' "$REGISTRY")"
 
           ensure_started "$name" "$desktop_name" "$port"
 
           mapfile -t opts < <(ssh_opts "$port")
-          remote_env='export XDG_SESSION_TYPE=wayland NIXOS_OZONE_WL=1 XDG_RUNTIME_DIR="/run/user/$(id -u)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus";'
-
           if [[ "$audio" == "true" && -S "''${XDG_RUNTIME_DIR:-}/pulse/native" ]]; then
             opts+=(-R "/home/app/.pulse-native:''${XDG_RUNTIME_DIR}/pulse/native")
-            remote_env="$remote_env export PULSE_SERVER=unix:/home/app/.pulse-native;"
           fi
 
           set +e
-          waypipe -c none --no-gpu ssh "''${opts[@]}" app@127.0.0.1 -- \
-            bash -lc "$remote_env $guest_cmd"
+          waypipe -c none --no-gpu ssh "''${opts[@]}" app@127.0.0.1 -- /etc/appvm-launch
           status=$?
           set -e
 
@@ -343,6 +338,22 @@ let
               ];
             };
           };
+        };
+
+        # Immutable guest launcher (avoids SSH argument quoting issues and cannot be tampered with by /home/app).
+        environment.etc."appvm-launch" = {
+          mode = "0755";
+          source = pkgs.writeShellScript "appvm-launch-${name}" ''
+            export PATH="/run/current-system/sw/bin:$PATH"
+            export XDG_SESSION_TYPE=wayland
+            export NIXOS_OZONE_WL=1
+            export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
+            if [ -S "/home/app/.pulse-native" ]; then
+              export PULSE_SERVER="unix:/home/app/.pulse-native"
+            fi
+            ${vm.command}
+          '';
         };
 
         environment.systemPackages =
