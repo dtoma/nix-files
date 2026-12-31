@@ -11,6 +11,10 @@
         "flakes"
       ];
       auto-optimise-store = true;
+      allowed-users = [
+        "root"
+        "@wheel"
+      ];
       trusted-users = [
         "root"
         "@wheel"
