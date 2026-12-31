@@ -1,0 +1,156 @@
+// Swanky NNN Stack (NixOS + Niri + Noctalia) — ThinkPad X13 Gen 4 & Desktop
+// Live-symlinked to ~/.config/niri/config.kdl: edit & save to hot-reload immediately!
+
+input {
+    keyboard {
+        xkb {
+            layout "gb"
+        }
+        repeat-delay 250
+        repeat-rate 35
+    }
+
+    touchpad {
+        tap
+        natural-scroll
+        dwt
+        accel-speed 0.15
+    }
+
+    trackpoint {
+        accel-speed 0.1
+    }
+
+    focus-follows-mouse max-scroll-amount="10%"
+}
+
+// Start XWayland, Noctalia Shell (scoped strictly to Niri!), and IBus for Chinese Pinyin input.
+spawn-at-startup "xwayland-satellite"
+spawn-at-startup "noctalia"
+spawn-at-startup "ibus-daemon" "-drxR"
+
+environment {
+    DISPLAY ":0"
+    GTK_IM_MODULE "ibus"
+    QT_IM_MODULE "ibus"
+    XMODIFIERS "@im=ibus"
+    NIXOS_OZONE_WL "1"
+}
+
+prefer-no-csd
+
+layout {
+    gaps 10
+    center-focused-column "never"
+
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+        proportion 1.0
+    }
+
+    default-column-width { proportion 0.5; }
+
+    // Sleek Monochrome focus ring to pair with Noctalia's Monochrome theme.
+    focus-ring {
+        width 2
+        active-color "#e4e4e7"
+        inactive-color "#3f3f46"
+    }
+
+    border {
+        off
+    }
+
+    shadow {
+        on
+        softness 24
+        spread 4
+        offset x=0 y=4
+        color "#00000055"
+    }
+}
+
+window-rule {
+    geometry-corner-radius 10
+    clip-to-geometry true
+}
+
+// Make Ghostty slightly translucent and crisp.
+window-rule {
+    match app-id=r#"^com\.mitchellh\.ghostty$"#
+    opacity 0.96
+}
+
+// Float picture-in-picture & system dialogs cleanly.
+window-rule {
+    match title="^Picture-in-Picture$"
+    open-floating true
+}
+
+screenshot-path "~/Pictures/Screenshots/Screenshot-%Y-%m-%d_%H-%M-%S.png"
+
+binds {
+    // Core launchers & apps
+    Mod+Return { spawn "ghostty"; }
+    Mod+Space { spawn "noctalia" "ipc" "call" "launcher" "toggle"; }
+    Mod+D { spawn "fuzzel"; }
+    Mod+B { spawn "firefox"; }
+    Mod+E { spawn "nautilus"; }
+    Ctrl+Alt+L { spawn "swaylock"; }
+
+    // Overview & window management
+    Mod+O repeat=false { toggle-overview; }
+    Mod+Q { close-window; }
+    Mod+F { maximize-column; }
+    Mod+Shift+F { fullscreen-window; }
+    Mod+V { toggle-window-floating; }
+    Mod+R { switch-preset-column-width; }
+    Mod+C { center-column; }
+
+    // Scrollable strip navigation (Vim + Arrows)
+    Mod+Left  { focus-column-left; }
+    Mod+Right { focus-column-right; }
+    Mod+Up    { focus-window-up; }
+    Mod+Down  { focus-window-down; }
+    Mod+H     { focus-column-left; }
+    Mod+L     { focus-column-right; }
+    Mod+K     { focus-window-up; }
+    Mod+J     { focus-window-down; }
+
+    Mod+Shift+Left  { move-column-left; }
+    Mod+Shift+Right { move-column-right; }
+    Mod+Shift+H     { move-column-left; }
+    Mod+Shift+L     { move-column-right; }
+
+    // Consume / expel windows into vertical stacks inside a column
+    Mod+BracketLeft  { consume-or-expel-window-left; }
+    Mod+BracketRight { consume-or-expel-window-right; }
+
+    // Workspaces
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+Shift+1 { move-column-to-workspace 1; }
+    Mod+Shift+2 { move-column-to-workspace 2; }
+    Mod+Shift+3 { move-column-to-workspace 3; }
+    Mod+Shift+4 { move-column-to-workspace 4; }
+    Mod+Shift+5 { move-column-to-workspace 5; }
+
+    // Screenshots
+    Print { screenshot; }
+    Ctrl+Print { screenshot-screen; }
+    Alt+Print { screenshot-window; }
+
+    // ThinkPad media & brightness keys
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "0.05+"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "wpctl" "set-volume" "@DEFAULT_AUDIO_SINK@" "0.05-"; }
+    XF86AudioMute        allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"; }
+    XF86AudioMicMute     allow-when-locked=true { spawn "wpctl" "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"; }
+
+    // Exit Niri back to GDM (to switch to GNOME or KDE Plasma fallback anytime)
+    Mod+Shift+E { quit; }
+}

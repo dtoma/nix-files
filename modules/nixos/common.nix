@@ -1,0 +1,141 @@
+{ pkgs, ... }:
+
+{
+  nixpkgs.config.allowUnfree = true;
+
+  # Flakes, store optimization, automatic GC, and prebuilt Noctalia binary cache.
+  nix = {
+    settings = {
+      experimental-features = [
+        "nix-command"
+        "flakes"
+      ];
+      auto-optimise-store = true;
+      trusted-users = [
+        "root"
+        "@wheel"
+      ];
+      extra-substituters = [ "https://noctalia.cachix.org" ];
+      extra-trusted-public-keys = [
+        "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
+      ];
+    };
+    gc = {
+      automatic = true;
+      dates = "weekly";
+      options = "--delete-older-than 30d";
+    };
+  };
+
+  # Clean NixOS rebuild CLI (`nh os switch`, `nh os test`, `nh clean all`).
+  programs.nh = {
+    enable = true;
+    flake = "/home/dtoma/nix-files";
+  };
+
+  # Timezone, UK keyboard layout, and Chinese Pinyin input (IBus + CJK fonts).
+  time.timeZone = "Europe/Zurich";
+  console.keyMap = "uk";
+
+  i18n = {
+    defaultLocale = "en_US.UTF-8";
+    supportedLocales = [
+      "en_US.UTF-8/UTF-8"
+      "zh_CN.UTF-8/UTF-8"
+    ];
+    extraLocaleSettings = {
+      LC_ADDRESS = "en_US.UTF-8";
+      LC_IDENTIFICATION = "en_US.UTF-8";
+      LC_MEASUREMENT = "en_US.UTF-8";
+      LC_MONETARY = "en_US.UTF-8";
+      LC_NAME = "en_US.UTF-8";
+      LC_NUMERIC = "en_US.UTF-8";
+      LC_PAPER = "en_US.UTF-8";
+      LC_TELEPHONE = "en_US.UTF-8";
+      LC_TIME = "en_US.UTF-8";
+    };
+    inputMethod = {
+      enable = true;
+      type = "ibus";
+      ibus.engines = with pkgs.ibus-engines; [ pinyin ];
+    };
+  };
+
+  # Fonts including Nerd Fonts + Noto CJK for crisp Chinese rendering across Niri, GNOME, and KDE.
+  fonts = {
+    enableDefaultPackages = true;
+    packages = with pkgs; [
+      nerd-fonts.fira-code
+      noto-fonts
+      noto-fonts-cjk-sans
+      noto-fonts-color-emoji
+    ];
+    fontconfig = {
+      enable = true;
+      defaultFonts = {
+        monospace = [ "FiraCode Nerd Font" ];
+        sansSerif = [
+          "Noto Sans"
+          "Noto Sans CJK SC"
+        ];
+      };
+    };
+  };
+
+  # Core networking, audio, Bluetooth, power, and printing (required by Noctalia widgets too).
+  networking.networkmanager.enable = true;
+  networking.firewall.enable = true;
+  networking.nftables.enable = true;
+
+  hardware.bluetooth = {
+    enable = true;
+    powerOnBoot = true;
+  };
+
+  services = {
+    upower.enable = true;
+    printing.enable = true;
+    pulseaudio.enable = false;
+    pipewire = {
+      enable = true;
+      alsa.enable = true;
+      alsa.support32Bit = true;
+      pulse.enable = true;
+    };
+  };
+  security.rtkit.enable = true;
+
+  # Kernel hardening defaults.
+  boot.kernel.sysctl = {
+    "kernel.kptr_restrict" = 2;
+    "kernel.dmesg_restrict" = 1;
+    "net.ipv4.conf.all.rp_filter" = 1;
+    "net.ipv4.conf.default.rp_filter" = 1;
+    "net.ipv4.conf.all.accept_redirects" = 0;
+    "net.ipv6.conf.all.accept_redirects" = 0;
+    "net.ipv4.tcp_syncookies" = 1;
+  };
+
+  # Primary user (no secrets or SSH keys committed here; manage SSH keys locally or via YubiKey).
+  users.users.dtoma = {
+    isNormalUser = true;
+    description = "dt";
+    extraGroups = [
+      "networkmanager"
+      "wheel"
+    ];
+  };
+
+  environment.systemPackages = with pkgs; [
+    curl
+    git
+    jq
+    nfs-utils
+    nix-prefetch-git
+    ripgrep
+    vlc
+    wget
+  ];
+
+  system.stateVersion = "26.05";
+}

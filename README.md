@@ -1,2 +1,56 @@
 # nix-files
-Public NixOS + Home Manager configs: NNN stack (Niri + Noctalia) with GNOME/KDE fallbacks, ThinkPad X13 Gen 4 AMD, and Qubes-style sandboxing
+
+Public NixOS + Home Manager workstation configurations featuring the **NNN Stack (NixOS + Niri + Noctalia Shell)** with **GNOME** and **KDE Plasma 6** fallbacks, Chinese Pinyin input, and Qubes-style sandboxing (`nixpak` + `microvm.nix`).
+
+> **Security Policy — Zero Secrets in Public Git:**
+> This repository intentionally contains **zero secrets, zero private MAC addresses, zero personal domains, and zero homelab credentials**. Keep sensitive homelab infrastructure and `sops-nix` secrets off GitHub entirely (e.g., on your local Synology NAS / self-hosted Git or encrypted Restic backups).
+
+## Highlights
+
+- **NNN Primary Desktop + Dual Fallbacks ([`modules/nixos/desktop-nnn.nix`](modules/nixos/desktop-nnn.nix)):**
+  - **Niri** scrollable-tiling Wayland compositor + **Noctalia Shell** (prebuilt from `noctalia.cachix.org`—zero 1-hour C++ builds!).
+  - **GNOME** and **KDE Plasma 6** selectable anytime from the **GDM** login screen, with Noctalia scoped strictly to Niri and explicit per-desktop `xdg.portal` routing.
+  - Live-editable `~/.config/niri/config.kdl` symlinked to [`dots/niri/config.kdl`](dots/niri/config.kdl) for instant hot-reload without rebuilding.
+- **Chinese Keyboard Input ([`modules/nixos/common.nix`](modules/nixos/common.nix)):**
+  - `en_US.UTF-8` + `zh_CN.UTF-8` locales, UK (`gb`) keyboard layout, `IBus` + `pinyin` engine (auto-started in Niri too), and `noto-fonts-cjk-sans`.
+- **Qubes-Style Security ([`modules/nixos/security.nix`](modules/nixos/security.nix)):**
+  - YubiKey FIDO2 (`pcscd` + `libfido2`), opt-in Bubblewrap-sandboxed Firefox (`workstation.security.sandboxedFirefox = true`), and an on-demand zero-idle-RAM disposable MicroVM (`dispvm ssh` / `dispvm gui <app>` / `dispvm stop`).
+- **Hosts:**
+  - `thinkpad` — Lenovo ThinkPad X13 Gen 4 (`21J3CTO1WW`, AMD Ryzen 7 PRO 7840U, Radeon 780M, 32 GB RAM).
+  - `desktop` — NVIDIA RTX 3060 gaming + photo editing workstation stub.
+
+## Quick Start (ThinkPad)
+
+```bash
+# 1. Clone into ~/nix-files
+git clone https://github.com/dtoma/nix-files.git ~/nix-files
+cd ~/nix-files
+
+# 2. Symlink /etc/nixos -> ~/nix-files and run a safe test activation first
+./scripts/bootstrap.sh thinkpad --test
+
+# 3. Once happy, make it permanent (from then on, `nh os switch` or `rebuild` works anywhere!)
+./scripts/bootstrap.sh thinkpad --switch
+```
+
+## Day-to-Day Updates
+
+```bash
+cd ~/nix-files
+nix flake update          # bump nixpkgs, home-manager, nixos-hardware, noctalia
+nh os test                # verify before committing
+nh os switch              # activate + show clean package diff
+git commit -am "chore: update flake.lock" && git push
+```
+
+## Useful Niri Shortcuts
+
+| Keybind | Action |
+| :--- | :--- |
+| `Mod + Return` | Open Ghostty terminal |
+| `Mod + Space` | Noctalia launcher (`Mod + D` for Fuzzel backup) |
+| `Mod + B` | Firefox |
+| `Mod + O` | Scrollable workspace overview |
+| `Mod + H/J/K/L` or Arrows | Navigate scrollable strip |
+| `Mod + Q` | Close window |
+| `Mod + Shift + E` | Exit Niri back to GDM (switch to GNOME / KDE Plasma) |

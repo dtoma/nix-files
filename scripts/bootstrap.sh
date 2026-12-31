@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Bootstrap & symlink ~/nix-files -> /etc/nixos so canonical NixOS paths and
+# `sudo nixos-rebuild switch` work seamlessly straight from this Git repository.
+#
+# Usage:
+#   ./scripts/bootstrap.sh [thinkpad|desktop] [--test|--switch|--link-only]
+
+HOST="${1:-thinkpad}"
+MODE="${2:---test}"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+echo "==> Repository: $REPO_DIR"
+echo "==> Target host: $HOST"
+echo "==> Mode: $MODE"
+
+# 1. Symlink /etc/nixos -> $REPO_DIR cleanly (backing up any existing non-symlink directory).
+if [[ -L /etc/nixos ]] && [[ "$(readlink -f /etc/nixos)" == "$REPO_DIR" ]]; then
+  echo "==> /etc/nixos is already symlinked to $REPO_DIR"
+else
+  if [[ -e /etc/nixos || -L /etc/nixos ]]; then
+    BACKUP="/etc/nixos.bak.$(date +%Y%m%d-%H%M%S)"
+    echo "==> Backing up existing /etc/nixos -> $BACKUP"
+    sudo mv /etc/nixos "$BACKUP"
+  fi
+  echo "==> Creating symlink: /etc/nixos -> $REPO_DIR"
+  sudo ln -sfn "$REPO_DIR" /etc/nixos
+fi
+
+# 2. Allow root (`sudo nixos-rebuild`) to inspect this user-owned Git repo cleanly.
+echo "==> Adding $REPO_DIR to root git safe.directory"
+sudo git config --global --add safe.directory "$REPO_DIR"
+
+# 3. Verify Home Manager live-symlink path expectation.
+if [[ "$REPO_DIR" != "$HOME/nix-files" ]]; then
+  echo "NOTE: home/niri.nix expects this repo at $HOME/nix-files for live Niri hot-reload."
+  echo "      Consider moving/cloning to $HOME/nix-files (or updating home/niri.nix)."
+fi
+
+case "$MODE" in
+  --link-only)
+    echo "==> Symlink setup complete. Run:"
+    echo "    sudo nixos-rebuild test --flake /etc/nixos#$HOST"
+    ;;
+  --test)
+    echo "==> Running safe test activation (reverts automatically on reboot if anything feels off)..."
+    sudo nixos-rebuild test --flake "/etc/nixos#$HOST"
+    echo "==> Test succeeded! To make it permanent, run:"
+    echo "    sudo nixos-rebuild switch --flake /etc/nixos#$HOST"
+    echo "    (or: nh os switch)"
+    ;;
+  --switch)
+    echo "==> Switching system to /etc/nixos#$HOST..."
+    sudo nixos-rebuild switch --flake "/etc/nixos#$HOST"
+    ;;
+  *)
+    echo "Usage: $0 [thinkpad|desktop] [--test|--switch|--link-only]" >&2
+    exit 1
+    ;;
+esac

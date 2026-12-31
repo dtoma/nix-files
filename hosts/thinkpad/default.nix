@@ -1,0 +1,61 @@
+{ pkgs, ... }:
+
+{
+  # Lenovo ThinkPad X13 Gen 4 (21J3CTO1WW)
+  #   AMD Ryzen 7 PRO 7840U + Radeon 780M + 32 GB RAM + Samsung PM9A1 1 TB NVMe
+  #   Qualcomm QCNFA765 Wi-Fi 6E, Quectel EM05-G LTE, Goodix 27c6:6594 fingerprint
+  imports = [ ./hardware-configuration.nix ];
+
+  networking.hostName = "thinkpad";
+
+  boot.loader.systemd-boot.enable = true;
+  boot.loader.efi.canTouchEfiVariables = true;
+  boot.supportedFilesystems = [ "nfs" ];
+
+  # ThinkPad X13 Gen 4 AMD hardware features:
+  hardware.enableRedistributableFirmware = true;
+  services.fwupd.enable = true; # LVFS BIOS & firmware security updates
+  services.fprintd.enable = true; # Goodix 27c6:6594 fingerprint reader
+  services.power-profiles-daemon.enable = true; # Integrates with amd_pstate=active & Noctalia
+  networking.modemmanager.enable = true; # Quectel EM05-G cellular WWAN
+  security.tpm2 = {
+    enable = true;
+    pkcs11.enable = true;
+    tctiEnvironment.enable = true;
+  };
+
+  # Rootless Docker (preserved from your existing ThinkPad config).
+  virtualisation.docker = {
+    enable = true;
+    rootless = {
+      enable = true;
+      setSocketVariable = true;
+    };
+  };
+
+  # Steam (firewall ports kept closed on a roaming laptop; open only if you need Remote Play).
+  programs.steam = {
+    enable = true;
+    remotePlay.openFirewall = false;
+    dedicatedServer.openFirewall = false;
+    localNetworkGameTransfers.openFirewall = false;
+  };
+
+  # VPN for reaching your homelab remotely (zero open inbound ports).
+  services.tailscale.enable = true;
+
+  # Qubes-style security options:
+  workstation.security = {
+    sandboxedFirefox = false; # Flip true to isolate Firefox from ~/.ssh & local secrets
+    disposableVm = {
+      enable = true; # 0 MB RAM / 0% battery until you run `dispvm ssh` or `dispvm gui <app>`
+      vcpu = 4;
+      mem = 4096;
+    };
+  };
+
+  environment.systemPackages = with pkgs; [
+    fwupd
+    wireguard-tools
+  ];
+}

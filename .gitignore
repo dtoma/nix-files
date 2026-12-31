@@ -1,0 +1,10 @@
+result
+result-*
+*.key
+*.psk
+*.age
+*.env
+.env*
+secrets/
+.direnv/
+*~
