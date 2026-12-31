@@ -1,0 +1,562 @@
+{
+  config,
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
+
+let
+  cfg = config.workstation.security;
+  enabledAppVms = lib.filterAttrs (_: vm: vm.enable) cfg.appVms;
+  hasAnyMicroVm = cfg.disposableVm.enable || (enabledAppVms != { });
+
+  # Host-local Ed25519 keypair generated at runtime (never committed to this public repo).
+  # Private key is readable only by root and @wheel (never by the `microvm` hypervisor user).
+  # Public key lives in a separate 0755 dir mounted read-only into guests via virtiofs.
+  keyDir = "/var/lib/microvms/appvm-key";
+  keyFile = "${keyDir}/id_ed25519";
+  pubDir = "/var/lib/microvms/appvm-pub";
+  pubFile = "${pubDir}/authorized_keys";
+
+  # Metadata consumed by the `appvm` launcher CLI.
+  appVmRegistry = pkgs.writeText "appvms.json" (
+    builtins.toJSON (
+      lib.mapAttrs (_name: vm: {
+        inherit (vm)
+          desktopName
+          sshPort
+          audio
+          autoStop
+          persistentHome
+          command
+          ;
+      }) enabledAppVms
+    )
+  );
+
+  appVmCli = pkgs.writeShellApplication {
+    name = "appvm";
+    runtimeInputs = with pkgs; [
+      coreutils
+      jq
+      libnotify
+      openssh
+      systemd
+      waypipe
+    ];
+    text = ''
+      REGISTRY="${appVmRegistry}"
+      KEY_FILE="${keyFile}"
+
+      notify() {
+        notify-send -a "AppVM" "$1" "''${2:-}" >/dev/null 2>&1 || true
+      }
+
+      require_vm() {
+        local name="$1"
+        if ! jq -e --arg n "$name" 'has($n)' "$REGISTRY" >/dev/null; then
+          echo "Unknown AppVM '$name'. Configured AppVMs:" >&2
+          jq -r 'keys[]' "$REGISTRY" | sed 's/^/  - /' >&2
+          exit 1
+        fi
+      }
+
+      ssh_opts() {
+        local port="$1"
+        printf '%s\n' \
+          -i "$KEY_FILE" \
+          -p "$port" \
+          -o IdentitiesOnly=yes \
+          -o ForwardAgent=no \
+          -o StrictHostKeyChecking=no \
+          -o UserKnownHostsFile=/dev/null \
+          -o LogLevel=ERROR \
+          -o ConnectTimeout=3
+      }
+
+      wait_ssh() {
+        local name="$1"
+        local port="$2"
+        mapfile -t opts < <(ssh_opts "$port")
+        for _ in $(seq 1 45); do
+          if ssh "''${opts[@]}" app@127.0.0.1 true >/dev/null 2>&1; then
+            return 0
+          fi
+          sleep 1
+        done
+        notify "AppVM '$name' failed to start" "Timed out waiting for SSH on 127.0.0.1:$port"
+        echo "Timed out waiting for AppVM '$name' on 127.0.0.1:$port" >&2
+        return 1
+      }
+
+      ensure_started() {
+        local name="$1"
+        local desktop_name="$2"
+        local port="$3"
+        if ! systemctl is-active --quiet "microvm@''${name}.service"; then
+          notify "Starting $desktop_name..." "Booting isolated KVM MicroVM (a few seconds)"
+          systemctl start "microvm@''${name}.service"
+        fi
+        wait_ssh "$name" "$port"
+      }
+
+      cmd="''${1:-}"
+      case "$cmd" in
+        list)
+          jq -r 'to_entries[] | "\(.key)\t\(.value.desktopName)\tport=\(.value.sshPort)\taudio=\(.value.audio)\tpersistent=\(.value.persistentHome)"' "$REGISTRY" |
+            while IFS=$'\t' read -r name label port audio persist; do
+              state="$(systemctl is-active "microvm@''${name}.service" 2>/dev/null || true)"
+              printf "%-14s %-22s [%-8s] %s %s %s\n" "$name" "$label" "$state" "$port" "$audio" "$persist"
+            done
+          ;;
+        run)
+          name="''${2:-}"
+          if [[ -z "$name" ]]; then
+            echo "Usage: appvm run <name> [--keep-running]" >&2
+            exit 1
+          fi
+          require_vm "$name"
+          keep_running=false
+          if [[ "''${3:-}" == "--keep-running" ]]; then
+            keep_running=true
+          fi
+
+          desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
+          port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
+          audio="$(jq -r --arg n "$name" '.[$n].audio' "$REGISTRY")"
+          auto_stop="$(jq -r --arg n "$name" '.[$n].autoStop' "$REGISTRY")"
+          guest_cmd="$(jq -r --arg n "$name" '.[$n].command' "$REGISTRY")"
+
+          ensure_started "$name" "$desktop_name" "$port"
+
+          mapfile -t opts < <(ssh_opts "$port")
+          remote_env='export XDG_SESSION_TYPE=wayland NIXOS_OZONE_WL=1 XDG_RUNTIME_DIR="/run/user/$(id -u)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus";'
+
+          if [[ "$audio" == "true" && -S "''${XDG_RUNTIME_DIR:-}/pulse/native" ]]; then
+            opts+=(-R "/home/app/.pulse-native:''${XDG_RUNTIME_DIR}/pulse/native")
+            remote_env="$remote_env export PULSE_SERVER=unix:/home/app/.pulse-native;"
+          fi
+
+          set +e
+          waypipe -c none --no-gpu ssh "''${opts[@]}" app@127.0.0.1 -- \
+            bash -lc "$remote_env $guest_cmd"
+          status=$?
+          set -e
+
+          if [[ "$auto_stop" == "true" && "$keep_running" == "false" ]]; then
+            systemctl stop "microvm@''${name}.service" >/dev/null 2>&1 || true
+            notify "$desktop_name stopped" "MicroVM shut down and RAM reclaimed"
+          fi
+          exit "$status"
+          ;;
+        shell)
+          name="''${2:-}"
+          if [[ -z "$name" ]]; then
+            echo "Usage: appvm shell <name>" >&2
+            exit 1
+          fi
+          require_vm "$name"
+          desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
+          port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
+          ensure_started "$name" "$desktop_name" "$port"
+          mapfile -t opts < <(ssh_opts "$port")
+          exec ssh "''${opts[@]}" app@127.0.0.1
+          ;;
+        stop)
+          name="''${2:-}"
+          if [[ -z "$name" ]]; then
+            echo "Usage: appvm stop <name>" >&2
+            exit 1
+          fi
+          require_vm "$name"
+          systemctl stop "microvm@''${name}.service"
+          echo "Stopped microvm@''${name}.service"
+          ;;
+        status)
+          name="''${2:-}"
+          if [[ -z "$name" ]]; then
+            echo "Usage: appvm status <name>" >&2
+            exit 1
+          fi
+          require_vm "$name"
+          systemctl status "microvm@''${name}.service" --no-pager || true
+          ;;
+        reset)
+          name="''${2:-}"
+          if [[ -z "$name" ]]; then
+            echo "Usage: appvm reset <name>" >&2
+            exit 1
+          fi
+          require_vm "$name"
+          systemctl stop "microvm@''${name}.service" || true
+          img="/var/lib/microvms/''${name}/home.img"
+          if [[ -f "$img" ]]; then
+            echo "Wiping persistent state image $img..."
+            sudo rm -f "$img"
+            echo "Done. Next launch will initialize a fresh /home/app."
+          else
+            echo "No persistent image found at $img."
+          fi
+          ;;
+        *)
+          cat <<'EOF'
+      Usage:
+        appvm list                        # List configured AppVMs and running state
+        appvm run <name> [--keep-running] # Launch GUI app in isolated KVM MicroVM
+        appvm shell <name>                # Open shell inside the AppVM
+        appvm stop <name>                 # Power off AppVM (ephemeral root discarded)
+        appvm status <name>               # Show systemd service status
+        appvm reset <name>                # Stop AppVM and wipe its persistent home.img
+      EOF
+          exit 1
+          ;;
+      esac
+    '';
+  };
+
+  mkDesktopEntry =
+    name: vm:
+    pkgs.makeDesktopItem {
+      name = "appvm-${name}";
+      desktopName = vm.desktopName;
+      genericName = "Isolated AppVM";
+      comment = vm.comment;
+      exec = "${appVmCli}/bin/appvm run ${name}";
+      icon = vm.icon;
+      categories = vm.categories;
+      terminal = false;
+    };
+
+  mkGuestConfig =
+    name: vm:
+    {
+      inherit pkgs;
+      autostart = false; # 0 MB RAM and 0% battery until launched
+
+      config = {
+        imports = [ vm.extraGuestConfig ];
+
+        networking.hostName = "appvm-${name}";
+        system.stateVersion = "26.05";
+
+        microvm = {
+          hypervisor = "qemu";
+          vcpu = vm.vcpu;
+          mem = vm.mem;
+          # Free page reporting lets QEMU hand unused guest RAM back to the host automatically.
+          balloon = true;
+
+          # User-mode NAT works seamlessly on Wi-Fi, hotspots, and VPNs with zero inbound exposure.
+          interfaces = [
+            {
+              type = "user";
+              id = "usernet-${name}";
+              mac = vm.mac;
+            }
+          ];
+
+          forwardPorts = [
+            {
+              from = "host";
+              host.address = "127.0.0.1";
+              host.port = vm.sshPort;
+              guest.port = 22;
+            }
+          ];
+
+          # Qubes AppVM model: ephemeral OS root + optional isolated persistent /home/app disk.
+          volumes = lib.optionals vm.persistentHome [
+            {
+              image = "home.img";
+              mountPoint = "/home/app";
+              size = vm.homeSizeMiB;
+              autoCreate = true;
+              fsType = "ext4";
+            }
+          ];
+
+          # Share ONLY read-only /nix/store + host's public control key (zero host $HOME or secrets).
+          shares = [
+            {
+              proto = "virtiofs";
+              tag = "ro-store";
+              source = "/nix/store";
+              mountPoint = "/nix/.ro-store";
+            }
+            {
+              proto = "virtiofs";
+              tag = "appvm-ssh-pub";
+              source = pubDir;
+              mountPoint = "/etc/ssh/appvm-keys";
+              readOnly = true;
+            }
+          ];
+        };
+
+        networking.useDHCP = true;
+        networking.firewall.enable = true;
+        networking.firewall.allowedTCPPorts = [ 22 ];
+
+        # Hardened SSH strictly for Waypipe + PipeWire-Pulse Unix socket forwarding.
+        services.openssh = {
+          enable = true;
+          authorizedKeysFiles = lib.mkForce [ "/etc/ssh/appvm-keys/authorized_keys" ];
+          settings = {
+            PermitRootLogin = "no";
+            PasswordAuthentication = false;
+            KbdInteractiveAuthentication = false;
+            AllowStreamLocalForwarding = true;
+            StreamLocalBindUnlink = true;
+          };
+        };
+
+        # Unprivileged guest user (NOT in wheel, zero sudo even inside the MicroVM).
+        users.users.app = {
+          isNormalUser = true;
+          uid = 1000;
+          home = "/home/app";
+          createHome = true;
+        };
+
+        # Ensure freshly formatted persistent home.img is owned by `app` on first boot.
+        systemd.tmpfiles.rules = [
+          "d /home/app 0700 app users -"
+        ];
+
+        # Reuse the exact same host font store paths (0 extra disk space) so CJK & emoji render cleanly.
+        fonts = {
+          enableDefaultPackages = true;
+          packages = with pkgs; [
+            nerd-fonts.fira-code
+            noto-fonts
+            noto-fonts-cjk-sans
+            noto-fonts-color-emoji
+          ];
+          fontconfig = {
+            enable = true;
+            defaultFonts = {
+              monospace = [ "FiraCode Nerd Font" ];
+              sansSerif = [
+                "Noto Sans"
+                "Noto Sans CJK SC"
+              ];
+            };
+          };
+        };
+
+        environment.systemPackages =
+          with pkgs;
+          [
+            waypipe
+            xdg-utils
+          ]
+          ++ vm.packages;
+      };
+    };
+
+  appVmSubmodule = lib.types.submodule (
+    { name, ... }:
+    {
+      options = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Enable this Qubes-style GUI AppVM.";
+        };
+        desktopName = lib.mkOption {
+          type = lib.types.str;
+          default = "${name} (MicroVM)";
+          description = "Display name shown in Noctalia / GNOME / KDE launchers.";
+        };
+        comment = lib.mkOption {
+          type = lib.types.str;
+          default = "Run ${name} isolated inside a KVM MicroVM";
+          description = "Desktop entry comment.";
+        };
+        icon = lib.mkOption {
+          type = lib.types.str;
+          default = "utilities-terminal";
+          description = "Icon name or store path for the desktop entry.";
+        };
+        categories = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ "Network" ];
+          description = "XDG desktop menu categories.";
+        };
+        packages = lib.mkOption {
+          type = lib.types.listOf lib.types.package;
+          default = [ ];
+          description = "Packages installed inside this AppVM.";
+        };
+        command = lib.mkOption {
+          type = lib.types.str;
+          description = "Shell command executed inside the guest over Waypipe.";
+        };
+        sshPort = lib.mkOption {
+          type = lib.types.port;
+          description = "Unique localhost TCP port forwarded to guest SSH (avoid 2225 used by dispvm).";
+        };
+        mac = lib.mkOption {
+          type = lib.types.str;
+          description = "Unique locally-administered MAC address (e.g. 02:00:00:10:01:xx).";
+        };
+        vcpu = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 2;
+          description = "Virtual CPU count for this AppVM.";
+        };
+        mem = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 3072;
+          description = "RAM in MiB (avoid exact 2048 MiB due to QEMU microvm bug #171; ballooning reclaims unused RAM).";
+        };
+        persistentHome = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Persist /home/app in an isolated ext4 disk image while keeping OS root ephemeral.";
+        };
+        homeSizeMiB = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 2048;
+          description = "Size of the isolated persistent /home/app disk image in MiB.";
+        };
+        audio = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Forward host PipeWire-Pulse socket over SSH for speaker & microphone access.";
+        };
+        autoStop = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Automatically power off the MicroVM when the app exits to reclaim 100% of RAM.";
+        };
+        extraGuestConfig = lib.mkOption {
+          type = lib.types.deferredModule;
+          default = { };
+          description = "Optional additional NixOS guest module configuration.";
+        };
+      };
+    }
+  );
+in
+{
+  options.workstation.security.appVms = lib.mkOption {
+    type = lib.types.attrsOf appVmSubmodule;
+    default = { };
+    description = ''
+      Reusable Qubes-style GUI AppVMs running under KVM (`microvm.nix` + `waypipe` + optional
+      PipeWire audio forwarding). Add any new app as an attribute set here to automatically get
+      a hardened MicroVM, persistent isolated `/home/app`, `appvm run <name>`, and desktop icon.
+    '';
+  };
+
+  config = lib.mkMerge [
+    # Default Discord AppVM (reusable template example — disable or tune per host if desired).
+    {
+      workstation.security.appVms.discord = {
+        enable = lib.mkDefault true;
+        desktopName = lib.mkDefault "Discord (MicroVM)";
+        comment = lib.mkDefault "Isolated Discord inside a KVM MicroVM (voice enabled, zero host file access)";
+        icon = lib.mkDefault "${pkgs.discord}/share/icons/hicolor/256x256/apps/discord.png";
+        categories = lib.mkDefault [
+          "Network"
+          "InstantMessaging"
+        ];
+        sshPort = lib.mkDefault 2230;
+        mac = lib.mkDefault "02:00:00:10:01:01";
+        vcpu = lib.mkDefault 2;
+        mem = lib.mkDefault 3072;
+        persistentHome = lib.mkDefault true;
+        homeSizeMiB = lib.mkDefault 2048;
+        audio = lib.mkDefault true;
+        autoStop = lib.mkDefault true;
+        packages = lib.mkDefault [ pkgs.discord ];
+        command = lib.mkDefault ''
+          mkdir -p "$HOME/.config/discord"
+          if [ ! -f "$HOME/.config/discord/settings.json" ]; then
+            printf '{\n  "SKIP_HOST_UPDATE": true,\n  "MINIMIZE_TO_TRAY": false\n}\n' > "$HOME/.config/discord/settings.json"
+          fi
+          exec discord --ozone-platform=wayland --enable-features=UseOzonePlatform,WaylandWindowDecorations --disable-gpu --disable-gpu-compositing
+        '';
+      };
+    }
+
+    (lib.mkIf hasAnyMicroVm {
+      assertions = lib.mapAttrsToList (name: vm: {
+        assertion = vm.mem != 2048;
+        message = "workstation.security.appVms.${name}.mem must not be 2048 (QEMU microvm hangs at exact 2048 MiB; use e.g. 2560 or 3072).";
+      }) enabledAppVms;
+
+      microvm.host.enable = true;
+
+      # Auto-provision a host-local Ed25519 control keypair so AppVMs & dispvm work out of the box
+      # with zero secrets stored in this public Git repository.
+      systemd.services =
+        {
+          microvm-appvm-key = {
+            description = "Generate host-local Ed25519 control keypair for workstation MicroVMs";
+            wantedBy = [ "multi-user.target" ];
+            before = [
+              "microvm@.service"
+              "microvm-virtiofsd@.service"
+            ];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+            };
+            path = with pkgs; [
+              coreutils
+              openssh
+            ];
+            script = ''
+              install -d -m 0750 -o root -g wheel "${keyDir}"
+              install -d -m 0755 -o root -g root "${pubDir}"
+              if [ ! -f "${keyFile}" ]; then
+                ssh-keygen -t ed25519 -N "" -C "workstation-appvm-control" -f "${keyFile}"
+              fi
+              chown root:wheel "${keyFile}"
+              chmod 0640 "${keyFile}"
+              install -m 0644 -o root -g root "${keyFile}.pub" "${pubFile}"
+            '';
+          };
+
+          "microvm-virtiofsd@" = {
+            wants = [ "microvm-appvm-key.service" ];
+            after = [ "microvm-appvm-key.service" ];
+          };
+        }
+        // lib.mapAttrs' (
+          name: _:
+          lib.nameValuePair "microvm-virtiofsd@${name}" {
+            wants = [ "microvm-appvm-key.service" ];
+            after = [ "microvm-appvm-key.service" ];
+          }
+        ) enabledAppVms
+        // lib.optionalAttrs cfg.disposableVm.enable {
+          "microvm-virtiofsd@disposable" = {
+            wants = [ "microvm-appvm-key.service" ];
+            after = [ "microvm-appvm-key.service" ];
+          };
+        };
+
+      # Allow @wheel users to start/stop microvm@*.service without sudo prompts so clicking an
+      # AppVM icon in Noctalia, GNOME, or KDE works seamlessly.
+      security.polkit.extraRules = ''
+        polkit.addRule(function(action, subject) {
+          if (action.id == "org.freedesktop.systemd1.manage-units" &&
+              /^microvm@[a-z0-9-]+\.service$/.test(action.lookup("unit")) &&
+              subject.isInGroup("wheel")) {
+            return polkit.Result.YES;
+          }
+        });
+      '';
+
+      microvm.vms = lib.mapAttrs mkGuestConfig enabledAppVms;
+
+      environment.systemPackages = lib.optionals (enabledAppVms != { }) (
+        [ appVmCli ] ++ (lib.mapAttrsToList mkDesktopEntry enabledAppVms)
+      );
+    })
+  ];
+}

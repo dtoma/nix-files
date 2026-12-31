@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   ...
@@ -83,19 +84,20 @@
   # Core apps & Niri Wayland companions (XWayland via xwayland-satellite, clipboard, auth agent).
   programs.firefox.enable = true;
 
-  environment.systemPackages = with pkgs; [
-    alacritty
-    brightnessctl
-    cliphist
-    discord
-    fuzzel
-    kitty
-    mako
-    nautilus
-    polkit_gnome
-    swayidle
-    swaylock
-    wl-clipboard
-    xwayland-satellite
-  ];
+  environment.systemPackages =
+    (with pkgs; [
+      alacritty
+      brightnessctl
+      cliphist
+      fuzzel
+      kitty
+      mako
+      nautilus
+      polkit_gnome
+      swayidle
+      swaylock
+      wl-clipboard
+      xwayland-satellite
+    ])
+    ++ lib.optional (!(config.workstation.security.appVms.discord.enable or false)) pkgs.discord;
 }

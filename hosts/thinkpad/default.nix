@@ -63,6 +63,20 @@
       vcpu = 4;
       mem = 4096;
     };
+    # Reusable Qubes-style GUI AppVMs (KVM + Waypipe + PipeWire-Pulse audio, persistent isolated /home/app).
+    # Discord is wrapped by default (`Discord (MicroVM)` in launcher or `appvm run discord`).
+    appVms = {
+      discord.enable = true;
+      # Example — wrap another app in ~10 lines:
+      # signal = {
+      #   desktopName = "Signal (MicroVM)";
+      #   icon = "signal-desktop";
+      #   sshPort = 2231;
+      #   mac = "02:00:00:10:01:02";
+      #   packages = [ pkgs.signal-desktop ];
+      #   command = "exec signal-desktop --ozone-platform=wayland --disable-gpu";
+      # };
+    };
   };
 
   environment.systemPackages = with pkgs; [

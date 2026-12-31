@@ -66,9 +66,13 @@ let
     text = ''
       SSH_PORT="${toString cfg.disposableVm.sshForwardPort}"
       SSH_OPTS=(
+        -i /var/lib/microvms/appvm-key/id_ed25519
         -p "$SSH_PORT"
+        -o IdentitiesOnly=yes
+        -o ForwardAgent=no
         -o StrictHostKeyChecking=no
         -o UserKnownHostsFile=/dev/null
+        -o LogLevel=ERROR
         -o ConnectTimeout=3
       )
 
@@ -88,12 +92,12 @@ let
 
       case "''${1:-}" in
         start)
-          sudo systemctl start microvm@disposable.service
+          systemctl start microvm@disposable.service
           wait_ssh
           ;;
         ssh)
           if ! systemctl is-active --quiet microvm@disposable.service; then
-            sudo systemctl start microvm@disposable.service
+            systemctl start microvm@disposable.service
             wait_ssh
           fi
           exec ssh "''${SSH_OPTS[@]}" disp@127.0.0.1
@@ -105,14 +109,14 @@ let
             exit 1
           fi
           if ! systemctl is-active --quiet microvm@disposable.service; then
-            sudo systemctl start microvm@disposable.service
+            systemctl start microvm@disposable.service
             wait_ssh
           fi
-          exec waypipe ssh "''${SSH_OPTS[@]}" disp@127.0.0.1 -- "$@"
+          exec waypipe -c none --no-gpu ssh "''${SSH_OPTS[@]}" disp@127.0.0.1 -- "$@"
           ;;
         stop)
           echo "Stopping disposable MicroVM (ephemeral root will be discarded)..."
-          sudo systemctl stop microvm@disposable.service
+          systemctl stop microvm@disposable.service
           ;;
         status)
           systemctl status microvm@disposable.service --no-pager || true
@@ -134,6 +138,7 @@ let
 in
 {
   imports = [
+    ./appvms.nix
     inputs.impermanence.nixosModules.impermanence
     inputs.microvm.nixosModules.host
   ];
@@ -186,7 +191,6 @@ in
       ];
 
     # On-demand disposable MicroVM (`dispvm ssh` / `dispvm gui <app>` / `dispvm stop`).
-    microvm.host.enable = cfg.disposableVm.enable;
     microvm.vms.disposable = lib.mkIf cfg.disposableVm.enable {
       inherit pkgs;
       autostart = false; # 0 MB RAM and 0% battery until explicitly started
@@ -199,6 +203,7 @@ in
           hypervisor = "qemu"; # User-mode NAT works seamlessly on laptop Wi-Fi/hotspots
           vcpu = cfg.disposableVm.vcpu;
           mem = cfg.disposableVm.mem;
+          balloon = true;
 
           interfaces = [
             {
@@ -217,13 +222,20 @@ in
             }
           ];
 
-          # Mount ONLY the guest's read-only /nix/store slice — zero host $HOME or secrets.
+          # Mount ONLY the guest's read-only /nix/store + host's public control key — zero host $HOME or secrets.
           shares = [
             {
               proto = "virtiofs";
               tag = "ro-store";
               source = "/nix/store";
               mountPoint = "/nix/.ro-store";
+            }
+            {
+              proto = "virtiofs";
+              tag = "appvm-ssh-pub";
+              source = "/var/lib/microvms/appvm-pub";
+              mountPoint = "/etc/ssh/appvm-keys";
+              readOnly = true;
             }
           ];
         };
@@ -234,6 +246,7 @@ in
 
         services.openssh = {
           enable = true;
+          authorizedKeysFiles = lib.mkForce [ "/etc/ssh/appvm-keys/authorized_keys" ];
           settings = {
             PermitRootLogin = "no";
             PasswordAuthentication = false;
