@@ -37,7 +37,7 @@
     flake = "/home/dtoma/nix-files";
   };
 
-  # Timezone, UK keyboard layout, and Chinese Pinyin input (IBus + CJK fonts).
+  # Timezone, UK keyboard layout, and Chinese Pinyin input (Fcitx5 + CJK fonts).
   time.timeZone = "Europe/Zurich";
   console.keyMap = "uk";
 
@@ -69,15 +69,24 @@
           qt6Packages.fcitx5-chinese-addons
           fcitx5-gtk
         ];
-        settings.inputMethod = {
-          GroupOrder."0" = "Default";
-          "Groups/0" = {
-            Name = "Default";
-            "Default Layout" = "gb";
-            DefaultIM = "keyboard-gb";
+        settings = {
+          # Privacy: never load cloudpinyin (prevents sending typed Pinyin to external servers)
+          # and silence its first-run prompt.
+          globalOptions."Behavior/DisabledAddons"."0" = "cloudpinyin";
+          addons.pinyin.globalSection = {
+            CloudPinyinEnabled = "False";
+            FirstRun = "False";
           };
-          "Groups/0/Items/0".Name = "keyboard-gb";
-          "Groups/0/Items/1".Name = "pinyin";
+          inputMethod = {
+            GroupOrder."0" = "Default";
+            "Groups/0" = {
+              Name = "Default";
+              "Default Layout" = "gb";
+              DefaultIM = "keyboard-gb";
+            };
+            "Groups/0/Items/0".Name = "keyboard-gb";
+            "Groups/0/Items/1".Name = "pinyin";
+          };
         };
       };
     };
