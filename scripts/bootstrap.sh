@@ -6,10 +6,44 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/bootstrap.sh [thinkpad|desktop] [--test|--switch|--link-only]
+#   ./scripts/bootstrap.sh --test             # defaults host to thinkpad
 
-HOST="${1:-thinkpad}"
-MODE="${2:---test}"
+HOST="thinkpad"
+MODE="--test"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  ./scripts/bootstrap.sh [thinkpad|desktop] [--test|--switch|--link-only]
+
+Examples:
+  ./scripts/bootstrap.sh                  # thinkpad, --test (safe)
+  ./scripts/bootstrap.sh --test           # thinkpad, --test (safe)
+  ./scripts/bootstrap.sh --switch         # thinkpad, --switch (permanent)
+  ./scripts/bootstrap.sh desktop --test   # desktop, --test
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    --test|--switch|--link-only)
+      MODE="$arg"
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "Unknown option: $arg" >&2
+      usage >&2
+      exit 1
+      ;;
+    *)
+      HOST="$arg"
+      ;;
+  esac
+done
 
 echo "==> Repository: $REPO_DIR"
 echo "==> Target host: $HOST"
@@ -47,15 +81,11 @@ case "$MODE" in
     echo "==> Running safe test activation (reverts automatically on reboot if anything feels off)..."
     sudo nixos-rebuild test --flake "/etc/nixos#$HOST"
     echo "==> Test succeeded! To make it permanent, run:"
-    echo "    sudo nixos-rebuild switch --flake /etc/nixos#$HOST"
+    echo "    ./scripts/bootstrap.sh $HOST --switch"
     echo "    (or: nh os switch)"
     ;;
   --switch)
     echo "==> Switching system to /etc/nixos#$HOST..."
     sudo nixos-rebuild switch --flake "/etc/nixos#$HOST"
-    ;;
-  *)
-    echo "Usage: $0 [thinkpad|desktop] [--test|--switch|--link-only]" >&2
-    exit 1
     ;;
 esac
