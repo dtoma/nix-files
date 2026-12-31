@@ -12,11 +12,8 @@
     };
   };
 
-  # Single display manager (GDM) showing Niri, GNOME, and Plasma (Wayland) in the session picker.
-  services.displayManager.gdm = {
-    enable = true;
-    wayland = true;
-  };
+  # Single display manager (GDM — Wayland-only in GNOME 50) showing Niri, GNOME, and Plasma in the session picker.
+  services.displayManager.gdm.enable = true;
 
   # Primary: Niri scrollable-tiling Wayland compositor.
   # Noctalia Shell is launched strictly inside Niri (via dots/niri/config.kdl) so it never
