@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Temporary pin for linux-firmware 20261124 (pre-regression nixos-26.05 commit, Dec 24 2026).
+    # Upstream linux-firmware 20261224 breaks Qualcomm QCNFA765/WCN6855 hw2.1 (ath11k_pci error -110,
+    # Linux Kernel Bugzilla #222492). Remove once upstream reverts/fixes WCN6855 amss.bin.
+    nixpkgs-firmware.url = "github:NixOS/nixpkgs/ccc29507785b016f9945cf301258b97d6aa8db29";
 
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";

@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ inputs, pkgs, ... }:
 
 {
   # Lenovo ThinkPad X13 Gen 4 (21J3CTO1WW)
@@ -11,6 +11,17 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.supportedFilesystems = [ "nfs" ];
+
+  # Workaround for Linux Kernel Bugzilla #222492:
+  # linux-firmware 20261224 broke Qualcomm QCNFA765 / WCN6855 hw2.1 (17cb:1103)
+  # with `probe with driver ath11k_pci failed with error -110`.
+  # Pull linux-firmware 20261124 directly from cache.nixos.org via pinned nixos-26.05 commit.
+  nixpkgs.overlays = [
+    (_final: prev: {
+      linux-firmware =
+        inputs.nixpkgs-firmware.legacyPackages.${prev.stdenv.hostPlatform.system}.linux-firmware;
+    })
+  ];
 
   # ThinkPad X13 Gen 4 AMD hardware features:
   hardware.enableRedistributableFirmware = true;
