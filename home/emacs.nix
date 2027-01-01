@@ -61,7 +61,9 @@
         nerd-icons-completion
 
         # Ergonomics & tooling
-        expand-region
+        expreg
+        avy
+        iedit
         envrc
         apheleia
         ligature

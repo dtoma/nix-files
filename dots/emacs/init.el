@@ -447,9 +447,32 @@
         org-src-tab-acts-natively t
         org-edit-src-content-indentation 0))
 
-(use-package expand-region
-  :bind (("C-=" . er/expand-region)
-         ("C--" . er/contract-region)))
+(use-package expreg
+  :bind (("C-=" . expreg-expand)
+         ("C--" . expreg-contract)))
+
+(use-package iedit
+  :init
+  ;; Prevent iedit from overriding `C-;` (`embark-dwim`).
+  (setq iedit-toggle-key-default nil)
+  :bind ("C-c i" . iedit-mode))
+
+(use-package avy
+  :bind ("M-j" . avy-goto-char-timer)
+  :init
+  (setq avy-timeout-seconds 0.35
+        avy-all-windows t)
+  :config
+  (defun my/avy-action-embark (pt)
+    "Run `embark-act' at PT and return to the original window/position."
+    (unwind-protect
+        (save-excursion
+          (goto-char pt)
+          (embark-act))
+      (select-window
+       (cdr (ring-ref avy-ring 0))))
+    t)
+  (setf (alist-get ?o avy-dispatch-alist) #'my/avy-action-embark))
 
 ;;;; Prose Writing (NANO-inspired)
 
