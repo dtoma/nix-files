@@ -132,6 +132,8 @@ let
         fi
 
         set +e
+        # Workaround/tuning: `-c none` skips CPU compression over local loopback; `--no-gpu` avoids
+        # DMABUF/Vulkan negotiation because MicroVM guests have no GPU device.
         waypipe -c none --no-gpu ssh "''${opts[@]}" app@127.0.0.1 -- /etc/appvm-launch
         status=$?
         set -e
@@ -166,6 +168,7 @@ let
             exit 0
           fi
 
+          # Refresh Wayland env in systemd --user so Waypipe binds the active Niri/GNOME/KDE socket.
           systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR >/dev/null 2>&1 || true
           if systemctl --user is-active --quiet "appvm-''${name}.service"; then
             echo "appvm-''${name}.service is already running (logs: appvm logs $name -f)"
@@ -396,6 +399,9 @@ let
         # Hardened SSH strictly for Waypipe + PipeWire-Pulse Unix socket forwarding.
         services.openssh = {
           enable = true;
+          # Workaround: override NixOS's default /etc/ssh/authorized_keys.d/%u so sshd only trusts
+          # the host-generated pubkey mounted read-only via virtiofs (no keys baked into /nix/store
+          # and /home/app cannot inject extra authorized_keys).
           authorizedKeysFiles = lib.mkForce [ "/etc/ssh/appvm-keys/authorized_keys" ];
           settings = {
             PermitRootLogin = "no";
@@ -590,6 +596,10 @@ in
         autoStop = lib.mkDefault true;
         autostart = lib.mkDefault false;
         packages = lib.mkDefault [ pkgs.discord ];
+        # Workarounds for Discord inside a GPU-less NixOS MicroVM:
+        #   - SKIP_HOST_UPDATE: avoids Discord blocking launch waiting for an imperative .deb update
+        #   - MINIMIZE_TO_TRAY=false: closing the window exits cleanly so systemd stops the MicroVM
+        #   - --disable-gpu*: skips GPU/Vulkan probing that stalls or crashes without a VM GPU
         command = lib.mkDefault ''
           mkdir -p "$HOME/.config/discord"
           if [ ! -f "$HOME/.config/discord/settings.json" ]; then

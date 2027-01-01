@@ -65,6 +65,7 @@ let
             systemctl start microvm@disposable.service
             wait_ssh
           fi
+          # `-c none` skips CPU compression on localhost; `--no-gpu` avoids DMABUF probing in GPU-less VM.
           exec waypipe -c none --no-gpu ssh "''${SSH_OPTS[@]}" disp@127.0.0.1 -- "$@"
           ;;
         stop)
@@ -192,6 +193,8 @@ in
 
         services.openssh = {
           enable = true;
+          # Override NixOS's default /etc/ssh/authorized_keys.d/%u so sshd accepts strictly our
+          # read-only virtiofs-mounted host control key.
           authorizedKeysFiles = lib.mkForce [ "/etc/ssh/appvm-keys/authorized_keys" ];
           settings = {
             PermitRootLogin = "no";

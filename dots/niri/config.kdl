@@ -92,6 +92,7 @@ screenshot-path "~/Pictures/Screenshots/Screenshot-%Y-%m-%d_%H-%M-%S.png"
 binds {
     // Core launchers & apps
     Mod+Return { spawn "ghostty"; }
+    // Noctalia v5 changed IPC CLI from `ipc call launcher toggle` to `msg panel-toggle launcher`.
     Mod+Space { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
     Mod+D { spawn "fuzzel"; }
     Mod+B { spawn "firefox"; }

@@ -57,6 +57,7 @@
               home-manager = {
                 useGlobalPkgs = true;
                 useUserPackages = true;
+                # Rename pre-existing dotfiles instead of failing activation during migrations.
                 backupFileExtension = "hm-bak";
                 extraSpecialArgs = { inherit inputs; };
                 users.dtoma = import ./home;

@@ -33,7 +33,9 @@
   # Fallback 2: KDE Plasma 6 Wayland.
   services.desktopManager.plasma6.enable = true;
 
-  # Resolve GNOME (seahorse) vs KDE Plasma 6 (ksshaskpass) option collision on askPassword.
+  # Workaround: GNOME (seahorse) and KDE Plasma 6 (ksshaskpass) collide on programs.ssh.askPassword.
+  # Note: exporting SSH_ASKPASS also causes Git HTTPS prompts to invoke Seahorse, which is neutralized
+  # via `programs.git.settings.core.askPass = ""` in home/default.nix.
   programs.ssh.askPassword = lib.mkForce "${pkgs.seahorse}/libexec/seahorse/ssh-askpass";
 
   # Trim noisy stock desktop games/tour bloat while keeping both fallbacks complete.

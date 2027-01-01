@@ -80,6 +80,8 @@ case "$MODE" in
   --test)
     echo "==> Running safe test activation (reverts automatically on reboot if anything feels off)..."
     sudo nixos-rebuild test --flake "/etc/nixos#$HOST"
+    # Workaround: `sudo nixos-rebuild` creates root-owned flake.lock / .git/objects entries
+    # that would otherwise cause Permission denied when running `nh os switch` as your user.
     sudo chown -R "$(id -u):$(id -g)" "$REPO_DIR"
     echo "==> Test succeeded! To make it permanent, run:"
     echo "    ./scripts/bootstrap.sh $HOST --switch"
@@ -88,6 +90,7 @@ case "$MODE" in
   --switch)
     echo "==> Switching system to /etc/nixos#$HOST..."
     sudo nixos-rebuild switch --flake "/etc/nixos#$HOST"
+    # Keep repo files user-owned for future `nh os switch` runs (see --test comment above).
     sudo chown -R "$(id -u):$(id -g)" "$REPO_DIR"
     ;;
 esac

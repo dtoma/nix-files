@@ -217,6 +217,7 @@ in
         };
 
         exporters = {
+          # All local OTLP exporters stay strictly on 127.0.0.1 loopback (no network exposure).
           "otlphttp/prometheus" = {
             endpoint = "http://127.0.0.1:9090/api/v1/otlp";
             tls.insecure = true;
@@ -234,6 +235,7 @@ in
           };
         }
         // lib.optionalAttrs hasRemote {
+          # Assumes Tailscale/WireGuard encrypted tunnel; upgrade to mTLS once internal PKI is live.
           "otlp/homelab" = {
             endpoint = cfg.remoteGateway;
             tls.insecure = true;
@@ -437,6 +439,8 @@ in
       };
     };
 
+    # Workaround: NixOS 26.05 removed Grafana's default secret_key (eval fails without a value).
+    # Auto-generate a host-local key before Grafana starts so `$__file{...}` works with zero secrets in Git.
     systemd.services.grafana.preStart = lib.mkBefore ''
       if [ ! -s /var/lib/grafana/secret_key ]; then
         umask 077
