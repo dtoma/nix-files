@@ -96,6 +96,7 @@
   fonts = {
     enableDefaultPackages = true;
     packages = with pkgs; [
+      ibm-plex
       nerd-fonts.fira-code
       noto-fonts
       noto-fonts-cjk-sans

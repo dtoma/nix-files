@@ -5,6 +5,7 @@
 
 {
   imports = [
+    ./emacs.nix
     ./noctalia.nix
     ./niri.nix
   ];
@@ -15,7 +16,8 @@
     stateVersion = "26.05";
 
     shellAliases = {
-      em = "emacsclient -nw";
+      em = "emacsclient -nw -a ''";
+      emc = "emacsclient -c -n -a ''";
       rebuild = "nh os switch";
       rebuild-test = "nh os test";
     };
@@ -52,18 +54,6 @@
       nix-direnv.enable = true;
     };
 
-    emacs = {
-      enable = true;
-      extraPackages = epkgs: [
-        epkgs.nix-mode
-        epkgs.nixfmt
-        epkgs.expand-region
-      ];
-      extraConfig = ''
-        (setq standard-indent 2)
-      '';
-    };
-
     ghostty = {
       enable = true;
       package = if pkgs.stdenv.isDarwin then pkgs.ghostty-bin else pkgs.ghostty;
@@ -76,11 +66,6 @@
     };
 
     home-manager.enable = true;
-  };
-
-  services.emacs = {
-    enable = true;
-    defaultEditor = true;
   };
 
   systemd.user.startServices = "sd-switch";
