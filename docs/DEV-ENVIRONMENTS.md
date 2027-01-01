@@ -33,13 +33,18 @@ For quick one-off scripts or REPL experiments, you do **not** even need `dev-ini
 ## 2. What Is Included Offline
 
 ### C / C++ (`#cpp` and `#cpp-clang`)
-- **Compilers & Build:** `gcc` / `g++` (default `cc`/`c++`), `clang` / `clang++`, `cmake`, `ninja`, `meson`, `gnumake`, `pkg-config`, `bear`, `ccache`
+- **Compilers & Build:** `gcc` / `g++` (default `cc`/`c++`, includes OpenMP `libgomp`), `clang` / `clang++` (`#cpp-clang` includes `llvmPackages.openmp`), `cmake`, `ninja`, `meson`, `gnumake`, `pkg-config`, `bear`, `ccache`
 - **Debugging & Analysis:** `gdb`, `lldb`, `valgrind`, `clangd`, `clang-format`, `clang-tidy`
-- **Libraries (auto-wired via `CMAKE_PREFIX_PATH` / `PKG_CONFIG_PATH` inside `nix develop /etc/nixos#cpp` or `.envrc`):**
-  `fmt`, `nlohmann_json`, `spdlog`, `catch2_3`, `gtest`, `eigen`, `boost`, `sqlite`, `openssl`, `zlib`
+- **Pre-cached Libraries (auto-wired via `CMAKE_PREFIX_PATH` / `PKG_CONFIG_PATH` inside `/etc/nixos#cpp` or `#cpp-clang`):**
+  - *Core & Systems:* `fmt`, `nlohmann_json`, `spdlog`, `catch2_3`, `gtest`, `eigen`, `boost`, `sqlite`, `openssl`, `zlib`, `cli11`, `curl`, `zstd`
+  - *Google OSS & SIMD:* `abseil-cpp`, `gbenchmark`, `re2`, `protobuf`, `flatbuffers`, `grpc`, `libhwy` (Google Highway SIMD)
+  - *Parallelism:* OpenMP (`g++ -fopenmp` in `#cpp`, `clang++ -fopenmp` in `#cpp-clang`) and `onetbb` (enables GCC C++17/23 `std::execution::par` via `-ltbb`)
+  - *Game Dev — Graphics & Windowing:* `SDL2` (`_image`, `_ttf`, `_mixer`), `sdl3` (`-image`, `-ttf`, `-mixer`), `sfml`, `raylib`, `glfw3`, `glm`, `libGL`, `vulkan-headers`, `vulkan-loader`
+  - *Game Dev — Physics:* `bullet` (3D), `box2d` (2D)
+  - *Game Dev — Audio:* `openal-soft` (3D spatial audio), `miniaudio` (single-header audio), `libsndfile` (WAV/FLAC/OGG I/O)
 - **Offline Docs:** `man 2 <syscall>`, `man 3 <libc_fn>` (`man-pages`, `man-pages-posix`, `documentation.dev`)
 
-> **Emacs `clangd` tip:** After running `cmake -B build -G Ninja`, symlink `ln -sf build/compile_commands.json .` once so `clangd` resolves all Nix library headers (`fmt`, `Catch2`, `Eigen`, etc.) cleanly. For plain Makefiles, run `bear -- make`.
+> **Emacs `clangd` tip:** After running `cmake -B build -G Ninja`, symlink `ln -sf build/compile_commands.json .` once so `clangd` resolves all Nix library headers (`fmt`, `absl`, `hwy`, `SDL3`, `Catch2`, etc.) cleanly. For plain Makefiles, run `bear -- make`.
 
 ### Python (`#python`)
 - **Runtime & REPL:** `python3` (curated Nix `python3.withPackages`), `ipython`

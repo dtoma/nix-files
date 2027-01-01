@@ -107,7 +107,9 @@
 
         cpp-clang = (pkgs.mkShell.override { stdenv = pkgs.clangStdenv; }) {
           nativeBuildInputs = devToolchains.cppTools ++ devToolchains.commonTools;
-          buildInputs = devToolchains.cppLibs;
+          # Keep llvmPackages.openmp scoped to Clang (GCC already ships libgomp + omp.h natively,
+          # and mixing both omp.h headers in the GCC shell causes ABI mismatches).
+          buildInputs = devToolchains.cppLibs ++ [ pkgs.llvmPackages.openmp ];
         };
 
         python = pkgs.mkShell {

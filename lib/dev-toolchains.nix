@@ -103,6 +103,7 @@ let
   # Common C / C++ libraries automatically exposed via NIX_CFLAGS_COMPILE, NIX_LDFLAGS,
   # PKG_CONFIG_PATH, and CMAKE_PREFIX_PATH inside devShells.{cpp,cpp-clang,all}.
   cppLibs = with pkgs; [
+    # Core utilities, JSON, logging, testing, math & DB
     fmt
     nlohmann_json
     spdlog
@@ -113,6 +114,47 @@ let
     sqlite
     openssl
     zlib
+    cli11
+    curl
+    zstd
+
+    # Google OSS & SIMD
+    abseil-cpp # absl::flat_hash_map, StatusOr, Time, flags, log
+    gbenchmark # Google Benchmark microbenchmarking
+    re2 # Linear-time regex engine
+    protobuf # Protocol Buffers (protoc + C++ runtime)
+    flatbuffers # Zero-copy serialization
+    grpc # gRPC C++ RPC stack
+    libhwy # Google Highway portable SIMD library
+
+    # Parallelism (GCC ships OpenMP libgomp natively; Clang gets llvmPackages.openmp in #cpp-clang)
+    onetbb # Intel oneTBB (also backs GCC C++17/23 `std::execution::par` parallel STL)
+
+    # Game dev: windowing, 2D/3D graphics & math
+    SDL2
+    SDL2_image
+    SDL2_ttf
+    SDL2_mixer
+    sdl3
+    sdl3-image
+    sdl3-ttf
+    sdl3-mixer
+    sfml
+    raylib
+    glfw3
+    glm
+    libGL
+    vulkan-headers
+    vulkan-loader
+
+    # Game dev: 3D & 2D physics
+    bullet # 3D rigid/soft-body physics
+    box2d # 2D rigid-body physics
+
+    # Game dev: audio & sound
+    openal-soft # 3D spatial audio API
+    miniaudio # Single-header audio playback/capture
+    libsndfile # WAV/FLAC/OGG audio file I/O
   ];
 
   # Python tooling (basedpyright & ruff are also in home/emacs.nix).
@@ -188,6 +230,8 @@ in
     [
       pkgs.stdenv
       pkgs.clangStdenv
+      pkgs.llvmPackages.openmp
+      (lib.getDev pkgs.llvmPackages.openmp)
       pkgs.rustPlatform.rustLibSrc
     ]
     ++ cppLibs
