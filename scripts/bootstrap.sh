@@ -80,7 +80,7 @@ case "$MODE" in
   --test)
     echo "==> Running safe test activation (reverts automatically on reboot if anything feels off)..."
     sudo nixos-rebuild test --flake "/etc/nixos#$HOST"
-    [[ -f "$REPO_DIR/flake.lock" ]] && sudo chown "$(id -u):$(id -g)" "$REPO_DIR/flake.lock"
+    sudo chown -R "$(id -u):$(id -g)" "$REPO_DIR"
     echo "==> Test succeeded! To make it permanent, run:"
     echo "    ./scripts/bootstrap.sh $HOST --switch"
     echo "    (or: nh os switch)"
@@ -88,6 +88,6 @@ case "$MODE" in
   --switch)
     echo "==> Switching system to /etc/nixos#$HOST..."
     sudo nixos-rebuild switch --flake "/etc/nixos#$HOST"
-    [[ -f "$REPO_DIR/flake.lock" ]] && sudo chown "$(id -u):$(id -g)" "$REPO_DIR/flake.lock"
+    sudo chown -R "$(id -u):$(id -g)" "$REPO_DIR"
     ;;
 esac
