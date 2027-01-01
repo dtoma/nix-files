@@ -5,6 +5,18 @@ Public NixOS (`nixos-26.05`) + Home Manager workstation configurations featuring
 > **Security Policy — Zero Secrets in Public Git:**
 > This repository intentionally contains **zero secrets, zero private MAC addresses, zero personal domains, and zero homelab credentials**. Keep sensitive homelab infrastructure and `sops-nix` secrets off GitHub entirely (e.g., on your local Synology NAS / self-hosted Git or encrypted Restic backups).
 
+## Repository Structure & Import Graph
+
+Everything starts in [`flake.nix`](flake.nix) (`mkWorkstation` + `devShells`), which composes host configs (`hosts/`), shared NixOS system modules (`modules/nixos/`), Home Manager modules (`home/`), live-symlinked dotfiles (`dots/`), and shared toolchain definitions (`lib/`).
+
+![Repository Structure and Module Import Graph](docs/images/repo-architecture.png)
+
+## Workstation Runtime Stack
+
+How the desktop sessions, Qubes-style KVM MicroVMs, localhost-only OpenTelemetry/Grafana/OpenSnitch stack, and offline-ready development toolchains fit together at runtime:
+
+![Workstation Runtime Architecture](docs/images/runtime-stack.png)
+
 ## Highlights
 
 - **NNN Primary Desktop + Dual Fallbacks ([`modules/nixos/desktop-nnn.nix`](modules/nixos/desktop-nnn.nix)):**
