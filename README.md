@@ -16,8 +16,9 @@ Public NixOS (`nixos-26.05`) + Home Manager workstation configurations featuring
   - Live-editable `~/.config/emacs/` symlinked to `dots/emacs/`; see the printable desk reference in [`dots/emacs/CHEATSHEET.md`](dots/emacs/CHEATSHEET.md).
 - **Chinese Keyboard Input ([`modules/nixos/common.nix`](modules/nixos/common.nix)):**
   - `en_US.UTF-8` + `zh_CN.UTF-8` locales, UK (`gb`) keyboard layout, Wayland-native `fcitx5` + offline `pinyin` (`cloudpinyin` disabled, toggle with `Alt+Space`), and `noto-fonts-cjk-sans`.
-- **Qubes-Style Security ([`modules/nixos/appvms.nix`](modules/nixos/appvms.nix), [`modules/nixos/security.nix`](modules/nixos/security.nix)):**
-  - YubiKey FIDO2 (`pcscd` + `libfido2`), reusable KVM GUI AppVMs (`appvm run discord`, backed by `systemd --user` + `journald` + Waypipe + PipeWire-Pulse audio), and an on-demand zero-idle-RAM disposable MicroVM (`dispvm ssh` / `dispvm gui <app>` / `dispvm stop`).
+- **Qubes-Style Security & Operations ([`modules/nixos/appvms.nix`](modules/nixos/appvms.nix), [`modules/nixos/security.nix`](modules/nixos/security.nix)):**
+  - YubiKey FIDO2 (`pcscd` + `libfido2`), hardened Firefox policies ([`firefox-policies.nix`](modules/nixos/firefox-policies.nix)), reusable KVM GUI AppVMs (`appvm run discord` / `appvm run firefox`, backed by `systemd --user` + `journald` + Waypipe + PipeWire-Pulse audio), and an on-demand zero-idle-RAM disposable MicroVM (`dispvm`).
+  - See [`docs/OPERATIONS.md`](docs/OPERATIONS.md) for the full `appvm`, `dispvm`, and `systemd` user/system service reference.
 - **Hosts:**
   - `thinkpad` — Lenovo ThinkPad X13 Gen 4 (`21J3CTO1WW`, AMD Ryzen 7 PRO 7840U, Radeon 780M, 32 GB RAM).
   - `desktop` — NVIDIA RTX 3060 gaming + photo editing workstation stub.
