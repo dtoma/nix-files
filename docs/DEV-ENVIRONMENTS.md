@@ -41,7 +41,8 @@ Your workstation is pre-configured for rapid learning projects across **C++**, *
 | **Build & Tooling** | `cmake` (4.1.6), `ninja`, `gnumake`, `pkg-config`, `bear`, `ccache` | `cmake --workflow --preset check` (use `bear -- make` for Makefiles). |
 | **Testing, Audit & Debug** | `ctest`, `clang-tidy`, `cppcheck` (2.18.3), `gcovr`, `gdb`, `lldb`, `valgrind` | `CMAKE_EXPORT_SARIF=ON`, `cmake --workflow --preset sanitizers\|coverage`, `cppcheck --output-format=sarif`. |
 | **Debug & LSP** | `clangd`, `clang-format` | Symlink `ln -sf build/debug/compile_commands.json .` so Emacs `clangd` resolves all Nix headers. |
-| **Core & Systems** | `fmt`, `nlohmann_json`, `spdlog`, `catch2_3`, `gtest`, `eigen`, `sqlite`, `openssl`, `zlib`, `cli11`, `curl`, `zstd` | CMake `find_package(...)` or `pkg-config` inside `/etc/nixos#cpp`. |
+| **Core & Systems** | `fmt`, `nlohmann_json`, `spdlog`, `catch2_3`, `gtest`, `eigen`, `sqlite`, `openssl`, `zlib`, `cli11`, `zstd` | CMake `find_package(...)` or `pkg-config` inside `/etc/nixos#cpp`. |
+| **Networking (zero-Boost)** | `asio`, `httplib` (`cpp-httplib`), `liburing`, `curl` | `#define ASIO_STANDALONE`, `#include <httplib.h>`, `pkg_check_modules(... liburing)`. |
 | **Google OSS & SIMD** | `abseil-cpp`, `gbenchmark`, `re2`, `protobuf`, `flatbuffers`, `libhwy` (Highway SIMD) | `find_package(absl)`, `find_package(benchmark)`, `pkg_check_modules(... libhwy)`. |
 | **Parallelism** | OpenMP (`-fopenmp`) + `onetbb` | `g++ -fopenmp` (`#cpp`), `clang++ -fopenmp` (`#cpp-clang`), `-ltbb` for GCC `std::execution::par`. |
 | **Game Dev — Graphics & Physics** | `raylib`, `sdl3` (`-image`, `-ttf`, `-mixer`), `box2d` (2D, v3.1 C API), `glm`, `libGL`, `vulkan-headers`, `vulkan-loader` | `find_package(raylib)`, `find_package(SDL3)`, `find_package(box2d)` → `box2d::box2d`. |

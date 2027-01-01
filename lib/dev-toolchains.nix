@@ -115,8 +115,13 @@ let
     openssl
     zlib
     cli11
-    curl
     zstd
+
+    # Networking & async I/O (zero-Boost)
+    asio # Standalone Asio (TCP/UDP/TLS + C++20 coroutines; #define ASIO_STANDALONE)
+    httplib # cpp-httplib single-header HTTP/HTTPS server & client
+    liburing # Linux io_uring async socket & disk I/O
+    curl # libcurl HTTP client
 
     # Google OSS & SIMD
     abseil-cpp # absl::flat_hash_map, StatusOr, Time, flags, log
