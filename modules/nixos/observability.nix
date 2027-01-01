@@ -463,18 +463,12 @@ in
     # Override NixOS's default multi-user.target wantedBy on heavy LGTM services when autoStartStack = false
     # so they stay stopped at boot (~500 MiB RAM & battery saved) until explicitly started via `obs start`.
     # OpenSnitch remains enabled at boot for passive eBPF flow logging into journald.
-    systemd.services = lib.mkIf (!cfg.autoStartStack) (
-      {
-        prometheus-node-exporter.wantedBy = lib.mkForce [ ];
-        opentelemetry-collector.wantedBy = lib.mkForce [ ];
-        prometheus.wantedBy = lib.mkForce [ ];
-        loki.wantedBy = lib.mkForce [ ];
-        grafana.wantedBy = lib.mkForce [ ];
-      }
-      // lib.optionalAttrs cfg.enableTempo {
-        tempo.wantedBy = lib.mkForce [ ];
-      }
-    );
+    systemd.services.prometheus-node-exporter.wantedBy = lib.mkIf (!cfg.autoStartStack) (lib.mkForce [ ]);
+    systemd.services.opentelemetry-collector.wantedBy = lib.mkIf (!cfg.autoStartStack) (lib.mkForce [ ]);
+    systemd.services.prometheus.wantedBy = lib.mkIf (!cfg.autoStartStack) (lib.mkForce [ ]);
+    systemd.services.loki.wantedBy = lib.mkIf (!cfg.autoStartStack) (lib.mkForce [ ]);
+    systemd.services.grafana.wantedBy = lib.mkIf (!cfg.autoStartStack) (lib.mkForce [ ]);
+    systemd.services.tempo.wantedBy = lib.mkIf (cfg.enableTempo && !cfg.autoStartStack) (lib.mkForce [ ]);
 
     environment.systemPackages = [ obsCli ] ++ lib.optional cfg.enableOpenSnitch pkgs.opensnitch-ui;
   };
