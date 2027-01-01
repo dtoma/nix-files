@@ -216,13 +216,14 @@ in
 
   # Packages installed globally in home/dev.nix so quick scripts, REPLs, and Emacs LSPs work
   # anywhere immediately with zero setup and zero internet.
-  # Workaround: mark clang lowPrio so gcc owns /bin/cc and /bin/c++ without a buildEnv collision
-  # while keeping `clang` and `clang++` directly available on PATH.
+  # Workaround: nixpkgs's cc-wrapper sets `meta.priority = 10` on BOTH gcc-wrapper and clang-wrapper,
+  # so `lib.lowPrio` (`setPrio 10`) is a no-op and triggers a buildEnv collision on `/bin/c++`.
+  # Setting priority 20 on clang lets gcc own `/bin/cc` & `/bin/c++` while keeping `clang`/`clang++` on PATH.
   homePackages =
     commonTools
     ++ [
       pkgs.gcc
-      (lib.lowPrio pkgs.clang)
+      (lib.setPrio 20 pkgs.clang)
     ]
     ++ cppTools
     ++ pythonTools
