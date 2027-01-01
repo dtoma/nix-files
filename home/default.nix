@@ -21,6 +21,10 @@
       emc = "emacsclient -c -n -a ''";
       rebuild = "nh os switch";
       rebuild-test = "nh os test";
+      dev-cpp = "nix develop /etc/nixos#cpp --offline";
+      dev-py = "nix develop /etc/nixos#python --offline";
+      dev-rs = "nix develop /etc/nixos#rust --offline";
+      dev-hs = "nix develop /etc/nixos#haskell --offline";
     };
 
     packages = with pkgs; [
@@ -69,8 +73,8 @@
     git = {
       enable = true;
       settings = {
-        # Stop Git HTTPS prompts from falling back to NixOS's $SSH_ASKPASS (seahorse/ssh-askpass),
-        # while leaving Seahorse untouched for real SSH keys.
+        # Stop Git HTTPS prompts from falling back to NixOS's $SSH_ASKPASS (ksshaskpass),
+        # while leaving ksshaskpass untouched for real SSH keys.
         core.askPass = "";
         # Automatically use SSH for your own GitHub repos (public & private) while keeping
         # third-party public GitHub repos on plain HTTPS.

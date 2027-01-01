@@ -59,41 +59,37 @@
   # VPN for reaching your homelab remotely (zero open inbound ports).
   services.tailscale.enable = true;
 
-  # Qubes-style security options:
-  workstation.security = {
-    disposableVm = {
-      enable = true; # 0 MB RAM / 0% battery until you run `dispvm ssh` or `dispvm gui <app>`
+  # Qubes-style KVM MicroVMs (unified under `appvm`: `appvm run/shell/exec <name>`).
+  workstation.security.appVms = {
+    disposable = {
+      enable = true; # Ephemeral sandbox (wiped on stop; 0 MB RAM until started)
       vcpu = 4;
       mem = 4096;
     };
-    # Reusable Qubes-style GUI AppVMs (KVM + Waypipe + PipeWire-Pulse audio, persistent isolated /home/app).
-    # Both Discord and Firefox are wrapped by default (`appvm run discord` / `appvm run firefox`).
-    appVms = {
-      discord = {
-        enable = true;
-        autostart = false; # Flip true to auto-launch appvm-discord.service on graphical login
-      };
-      firefox = {
-        enable = true; # Host Firefox stays installed for now (YubiKey WebAuthn / video calls)
-        autostart = false;
-      };
-      # Example — wrap another app in ~10 lines:
-      # signal = {
-      #   desktopName = "Signal (MicroVM)";
-      #   icon = "signal-desktop";
-      #   sshPort = 2232;
-      #   mac = "02:00:00:10:01:03";
-      #   packages = [ pkgs.signal-desktop ];
-      #   command = "exec signal-desktop --ozone-platform=wayland --disable-gpu";
-      # };
+    discord = {
+      enable = true;
+      autostart = false; # Flip true to auto-launch appvm-discord.service on graphical login
     };
+    firefox = {
+      enable = true; # Host Firefox stays installed for now (YubiKey WebAuthn / video calls)
+      autostart = false;
+    };
+    # Example — wrap another app in ~10 lines:
+    # signal = {
+    #   desktopName = "Signal (MicroVM)";
+    #   icon = "signal-desktop";
+    #   sshPort = 2232;
+    #   mac = "02:00:00:10:01:03";
+    #   packages = [ pkgs.signal-desktop ];
+    #   command = "exec signal-desktop --ozone-platform=wayland --disable-gpu";
+    # };
   };
 
   # Local localhost-only OTel + Prometheus + Loki + Grafana stack (http://127.0.0.1:3001).
-  # Lets you monitor battery/thermals/Wi-Fi/AppVMs offline while traveling and stage dashboard
-  # changes locally before promoting them to `dtoma/homelab`.
+  # Off at boot by default (`obs start` / `obs stop` on demand); OpenSnitch stays active.
   workstation.observability = {
     enable = true;
+    autoStartStack = false;
     retentionDays = 7;
     enableTempo = false; # Flip true when testing OTel/OpenFeature traces locally
     # remoteGateway = "nuc.tailnet.ts.net:4317"; # Uncomment once homelab NUC OTel Gateway is live

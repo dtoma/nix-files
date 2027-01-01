@@ -1,5 +1,5 @@
 {
-  description = "Public NixOS + Home Manager configs: NNN stack (Niri + Noctalia) with GNOME/KDE fallbacks";
+  description = "Public NixOS + Home Manager configs: NNN stack (Niri + Noctalia) with KDE Plasma 6 fallback";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -19,7 +19,7 @@
     # overriding nixpkgs breaks cache hashes and forces a ~1h local C++ build.
     noctalia.url = "github:noctalia-dev/noctalia-shell/cachix";
 
-    # KVM AppVMs & disposable MicroVMs (zero secrets in this public repo):
+    # KVM AppVMs & ephemeral MicroVMs (zero secrets in this public repo):
     microvm = {
       url = "github:microvm-nix/microvm.nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -80,16 +80,14 @@
           ];
         };
 
-        # Convenience alias matching your current hostname ("nixos") during initial migration.
-        nixos = self.nixosConfigurations.thinkpad;
-
         desktop = mkWorkstation {
           hostPath = ./hosts/desktop;
         };
       };
 
       # Offline-ready devShells (all inputs & packages are pinned in /nix/store by modules/nixos/dev.nix).
-      # Use directly via `nix develop /etc/nixos#<name> --offline` or in `.envrc`: `use flake /etc/nixos#<name>`.
+      # Use via `dev-cpp`/`dev-py`/`dev-rs`/`dev-hs`, `nix develop /etc/nixos#<name> --offline`,
+      # or in `.envrc`: `use flake /etc/nixos#<name>`.
       devShells.${system} = {
         default = pkgs.mkShell {
           packages = with pkgs; [
@@ -134,6 +132,27 @@
             ++ devToolchains.haskellTools;
           buildInputs = devToolchains.cppLibs;
           RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
+        };
+      };
+
+      # Native Nix project templates (replaces bash heredoc scaffolder):
+      #   nix flake init -t /etc/nixos#<cpp|python|rust|haskell> --offline
+      templates = {
+        cpp = {
+          path = ./templates/cpp;
+          description = "C++23 starter (CMakePresets + SARIF + CTest/Catch2 + clang-tidy + coverage)";
+        };
+        python = {
+          path = ./templates/python;
+          description = "Python starter (pyproject.toml + pytest + Ruff + basedpyright)";
+        };
+        rust = {
+          path = ./templates/rust;
+          description = "Rust 2024 starter (Cargo + unit test + offline direnv)";
+        };
+        haskell = {
+          path = ./templates/haskell;
+          description = "Haskell GHC2021 starter (Cabal offline DB + Hspec + hie.yaml)";
         };
       };
     };

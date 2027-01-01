@@ -5,6 +5,7 @@ result-*
 *.age
 *.env
 .env*
+!templates/**/.envrc
 secrets/
 .direnv/
 *~

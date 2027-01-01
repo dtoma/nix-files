@@ -1,0 +1,14 @@
+[project]
+name = "app"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.basedpyright]
+include = ["src", "tests"]
+typeCheckingMode = "standard"

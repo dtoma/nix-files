@@ -96,7 +96,7 @@ binds {
     Mod+Space { spawn "noctalia" "msg" "panel-toggle" "launcher"; }
     Mod+D { spawn "fuzzel"; }
     Mod+B { spawn "firefox"; }
-    Mod+E { spawn "nautilus"; }
+    Mod+E { spawn "dolphin"; }
     Ctrl+Alt+L { spawn "swaylock"; }
 
     // Overview & window management
@@ -152,6 +152,6 @@ binds {
     XF86MonBrightnessUp   allow-when-locked=true { spawn "brightnessctl" "set" "+5%"; }
     XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "set" "5%-"; }
 
-    // Exit Niri back to GDM (to switch to GNOME or KDE Plasma fallback anytime)
+    // Exit Niri back to SDDM (to switch to KDE Plasma fallback anytime)
     Mod+Shift+E { quit; }
 }

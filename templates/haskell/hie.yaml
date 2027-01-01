@@ -1,0 +1,8 @@
+cradle:
+  cabal:
+    - path: "src"
+      component: "lib:app"
+    - path: "app"
+      component: "exe:app"
+    - path: "test"
+      component: "test:app-test"

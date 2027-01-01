@@ -1,0 +1,4 @@
+packages: .
+-- Resolve build-depends strictly from Nix's pre-installed ghcWithHoogle DB (100% offline).
+-- Comment this line out when online if you want Cabal to fetch extra packages from Hackage.
+active-repositories: :none

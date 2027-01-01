@@ -131,22 +131,6 @@
     nil
     nixfmt
 
-    # Go
-    gopls
-    gofumpt
-
-    # Web / TypeScript / JavaScript
-    typescript
-    typescript-language-server
-    vscode-langservers-extracted
-    prettier
-
-    # Shell / Config formats
-    bash-language-server
-    shfmt
-    yaml-language-server
-    taplo
-
     # Prose writing (offline grammar LSP, export, UK/US spell dictionaries)
     harper
     pandoc

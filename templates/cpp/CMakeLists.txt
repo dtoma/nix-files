@@ -1,0 +1,32 @@
+cmake_minimum_required(VERSION 3.25)
+project(app LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_EXPORT_SARIF ON)
+
+option(ENABLE_SARIF_DIAGNOSTICS "Emit per-TU GCC SARIF diagnostics (*.sarif)" OFF)
+
+find_package(fmt REQUIRED)
+find_package(Catch2 3 REQUIRED)
+
+add_executable(app src/main.cpp)
+target_link_libraries(app PRIVATE fmt::fmt)
+target_compile_options(app PRIVATE -Wall -Wextra -Wpedantic)
+if(ENABLE_SARIF_DIAGNOSTICS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(app PRIVATE -fdiagnostics-format=sarif-file)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  include(Catch)
+  add_executable(tests tests/test_main.cpp)
+  target_link_libraries(tests PRIVATE Catch2::Catch2WithMain fmt::fmt)
+  target_compile_options(tests PRIVATE -Wall -Wextra -Wpedantic)
+  if(ENABLE_SARIF_DIAGNOSTICS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(tests PRIVATE -fdiagnostics-format=sarif-file)
+  endif()
+  catch_discover_tests(tests)
+endif()

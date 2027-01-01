@@ -9,7 +9,7 @@
 let
   cfg = config.workstation.security;
   enabledAppVms = lib.filterAttrs (_: vm: vm.enable) cfg.appVms;
-  hasAnyMicroVm = cfg.disposableVm.enable || (enabledAppVms != { });
+  hasAnyMicroVm = enabledAppVms != { };
 
   # Host-local Ed25519 keypair generated at runtime (never committed to this public repo).
   # Private key is readable only by root and @wheel (never by the `microvm` hypervisor user).
@@ -19,7 +19,7 @@ let
   pubDir = "/var/lib/microvms/appvm-pub";
   pubFile = "${pubDir}/authorized_keys";
 
-  # Metadata consumed by the `appvm` launcher CLI.
+  # Metadata consumed by lib/appvm.py.
   appVmRegistry = pkgs.writeText "appvms.json" (
     builtins.toJSON (
       lib.mapAttrs (_name: vm: {
@@ -38,278 +38,14 @@ let
   appVmCli = pkgs.writeShellApplication {
     name = "appvm";
     runtimeInputs = with pkgs; [
-      coreutils
-      gnused
-      jq
       libnotify
       openssh
+      python3
       systemd
       waypipe
     ];
     text = ''
-      REGISTRY="${appVmRegistry}"
-      KEY_FILE="${keyFile}"
-
-      notify() {
-        notify-send -a "AppVM" "$1" "''${2:-}" >/dev/null 2>&1 || true
-      }
-
-      require_vm() {
-        local name="$1"
-        if ! jq -e --arg n "$name" 'has($n)' "$REGISTRY" >/dev/null; then
-          echo "Unknown AppVM '$name'. Configured AppVMs:" >&2
-          jq -r 'keys[]' "$REGISTRY" | sed 's/^/  - /' >&2
-          exit 1
-        fi
-      }
-
-      ssh_opts() {
-        local port="$1"
-        printf '%s\n' \
-          -i "$KEY_FILE" \
-          -p "$port" \
-          -o IdentitiesOnly=yes \
-          -o ForwardAgent=no \
-          -o StrictHostKeyChecking=no \
-          -o UserKnownHostsFile=/dev/null \
-          -o LogLevel=ERROR \
-          -o ConnectTimeout=3
-      }
-
-      scp_opts() {
-        local port="$1"
-        printf '%s\n' \
-          -r \
-          -i "$KEY_FILE" \
-          -P "$port" \
-          -o IdentitiesOnly=yes \
-          -o ForwardAgent=no \
-          -o StrictHostKeyChecking=no \
-          -o UserKnownHostsFile=/dev/null \
-          -o LogLevel=ERROR \
-          -o ConnectTimeout=3
-      }
-
-      wait_ssh() {
-        local name="$1"
-        local port="$2"
-        mapfile -t opts < <(ssh_opts "$port")
-        for _ in $(seq 1 45); do
-          if ssh "''${opts[@]}" app@127.0.0.1 true >/dev/null 2>&1; then
-            return 0
-          fi
-          sleep 1
-        done
-        notify "AppVM '$name' failed to start" "Timed out waiting for SSH on 127.0.0.1:$port"
-        echo "Timed out waiting for AppVM '$name' on 127.0.0.1:$port" >&2
-        return 1
-      }
-
-      ensure_started() {
-        local name="$1"
-        local desktop_name="$2"
-        local port="$3"
-        if ! systemctl is-active --quiet "microvm@''${name}.service"; then
-          notify "Starting $desktop_name..." "Booting isolated KVM MicroVM (a few seconds)"
-          systemctl start "microvm@''${name}.service"
-        fi
-        wait_ssh "$name" "$port"
-      }
-
-      run_foreground() {
-        local name="$1"
-        local desktop_name port audio auto_stop status
-        desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
-        port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
-        audio="$(jq -r --arg n "$name" '.[$n].audio' "$REGISTRY")"
-        auto_stop="$(jq -r --arg n "$name" '.[$n].autoStop' "$REGISTRY")"
-
-        ensure_started "$name" "$desktop_name" "$port"
-
-        mapfile -t opts < <(ssh_opts "$port")
-        if [[ "$audio" == "true" && -S "''${XDG_RUNTIME_DIR:-}/pulse/native" ]]; then
-          opts+=(-R "/home/app/.pulse-native:''${XDG_RUNTIME_DIR}/pulse/native")
-        fi
-
-        set +e
-        # Workaround/tuning: `-c none` skips CPU compression over local loopback; `--no-gpu` avoids
-        # DMABUF/Vulkan negotiation because MicroVM guests have no GPU device.
-        waypipe -c none --no-gpu ssh "''${opts[@]}" app@127.0.0.1 -- /etc/appvm-launch
-        status=$?
-        set -e
-
-        if [[ "$auto_stop" == "true" ]]; then
-          systemctl stop "microvm@''${name}.service" >/dev/null 2>&1 || true
-          notify "$desktop_name stopped" "MicroVM shut down and RAM reclaimed"
-        fi
-        return "$status"
-      }
-
-      cmd="''${1:-}"
-      case "$cmd" in
-        list)
-          jq -r 'to_entries[] | "\(.key)\t\(.value.desktopName)\tport=\(.value.sshPort)\taudio=\(.value.audio)\tautostart=\(.value.autostart)"' "$REGISTRY" |
-            while IFS=$'\t' read -r name label port audio autostart; do
-              gui_state="$(systemctl --user is-active "appvm-''${name}.service" 2>/dev/null || true)"
-              vm_state="$(systemctl is-active "microvm@''${name}.service" 2>/dev/null || true)"
-              printf "%-12s %-20s [gui:%-8s vm:%-8s] %s %s %s\n" "$name" "$label" "$gui_state" "$vm_state" "$port" "$audio" "$autostart"
-            done
-          ;;
-        run | start)
-          name="''${2:-}"
-          if [[ -z "$name" ]]; then
-            echo "Usage: appvm run <name> [--foreground]" >&2
-            exit 1
-          fi
-          require_vm "$name"
-
-          if [[ "''${3:-}" == "--foreground" || "''${3:-}" == "-f" ]]; then
-            run_foreground "$name"
-            exit 0
-          fi
-
-          # Refresh Wayland env in systemd --user so Waypipe binds the active Niri/GNOME/KDE socket.
-          systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR >/dev/null 2>&1 || true
-          if systemctl --user is-active --quiet "appvm-''${name}.service"; then
-            echo "appvm-''${name}.service is already running (logs: appvm logs $name -f)"
-            exit 0
-          fi
-
-          systemctl --user start "appvm-''${name}.service"
-          echo "Started appvm-''${name}.service (logs: appvm logs $name -f)"
-          ;;
-        _exec)
-          name="''${2:-}"
-          require_vm "$name"
-          run_foreground "$name"
-          ;;
-        logs)
-          name="''${2:-}"
-          if [[ -z "$name" ]]; then
-            echo "Usage: appvm logs <name> [journalctl args, e.g. -f]" >&2
-            exit 1
-          fi
-          require_vm "$name"
-          shift 2
-          if [[ $# -eq 0 ]]; then
-            exec journalctl --user -u "appvm-''${name}.service" -n 100 --no-pager
-          else
-            exec journalctl --user -u "appvm-''${name}.service" "$@"
-          fi
-          ;;
-        restart)
-          name="''${2:-}"
-          if [[ -z "$name" ]]; then
-            echo "Usage: appvm restart <name>" >&2
-            exit 1
-          fi
-          require_vm "$name"
-          systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR >/dev/null 2>&1 || true
-          systemctl --user restart "appvm-''${name}.service"
-          echo "Restarted appvm-''${name}.service"
-          ;;
-        pull)
-          name="''${2:-}"
-          src="''${3:-}"
-          dst="''${4:-.}"
-          if [[ -z "$name" || -z "$src" ]]; then
-            echo "Usage: appvm pull <name> <vm-path> [host-dest]" >&2
-            exit 1
-          fi
-          require_vm "$name"
-          desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
-          port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
-          ensure_started "$name" "$desktop_name" "$port"
-          mapfile -t opts < <(scp_opts "$port")
-          exec scp "''${opts[@]}" "app@127.0.0.1:$src" "$dst"
-          ;;
-        push)
-          name="''${2:-}"
-          src="''${3:-}"
-          dst="''${4:-Downloads/}"
-          if [[ -z "$name" || -z "$src" ]]; then
-            echo "Usage: appvm push <name> <host-src> [vm-dest]" >&2
-            exit 1
-          fi
-          require_vm "$name"
-          desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
-          port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
-          ensure_started "$name" "$desktop_name" "$port"
-          mapfile -t opts < <(scp_opts "$port")
-          exec scp "''${opts[@]}" "$src" "app@127.0.0.1:$dst"
-          ;;
-        shell)
-          name="''${2:-}"
-          if [[ -z "$name" ]]; then
-            echo "Usage: appvm shell <name>" >&2
-            exit 1
-          fi
-          require_vm "$name"
-          desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
-          port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
-          ensure_started "$name" "$desktop_name" "$port"
-          mapfile -t opts < <(ssh_opts "$port")
-          exec ssh "''${opts[@]}" app@127.0.0.1
-          ;;
-        stop)
-          name="''${2:-}"
-          if [[ -z "$name" ]]; then
-            echo "Usage: appvm stop <name>" >&2
-            exit 1
-          fi
-          require_vm "$name"
-          systemctl --user stop "appvm-''${name}.service" >/dev/null 2>&1 || true
-          systemctl stop "microvm@''${name}.service" >/dev/null 2>&1 || true
-          echo "Stopped appvm-''${name}.service and microvm@''${name}.service"
-          ;;
-        status)
-          name="''${2:-}"
-          if [[ -z "$name" ]]; then
-            echo "Usage: appvm status <name>" >&2
-            exit 1
-          fi
-          require_vm "$name"
-          echo "=== User GUI Session (appvm-''${name}.service) ==="
-          systemctl --user status "appvm-''${name}.service" --no-pager || true
-          echo ""
-          echo "=== KVM Hypervisor (microvm@''${name}.service) ==="
-          systemctl status "microvm@''${name}.service" --no-pager || true
-          ;;
-        reset)
-          name="''${2:-}"
-          if [[ -z "$name" ]]; then
-            echo "Usage: appvm reset <name>" >&2
-            exit 1
-          fi
-          require_vm "$name"
-          systemctl --user stop "appvm-''${name}.service" >/dev/null 2>&1 || true
-          systemctl stop "microvm@''${name}.service" >/dev/null 2>&1 || true
-          img="/var/lib/microvms/''${name}/home.img"
-          if [[ -f "$img" ]]; then
-            echo "Wiping persistent state image $img..."
-            sudo rm -f "$img"
-            echo "Done. Next launch will initialize a fresh /home/app."
-          else
-            echo "No persistent image found at $img."
-          fi
-          ;;
-        *)
-          cat <<'EOF'
-      Usage:
-        appvm list                        # List configured AppVMs and GUI/VM state
-        appvm run <name> [--foreground]   # Launch AppVM via systemd --user (returns immediately)
-        appvm logs <name> [-f]            # View/follow centralized journald logs
-        appvm pull <name> <vm-src> [dst]  # Copy a file/dir out of the AppVM via scp
-        appvm push <name> <src> [vm-dst]  # Copy a file/dir into the AppVM (default: Downloads/)
-        appvm restart <name>              # Restart the AppVM GUI session
-        appvm stop <name>                 # Stop GUI session and power off MicroVM
-        appvm status <name>               # Show both user & hypervisor systemd status
-        appvm shell <name>                # Open shell inside the AppVM
-        appvm reset <name>                # Stop AppVM and wipe its persistent home.img
-      EOF
-          exit 1
-          ;;
-      esac
+      exec python3 ${../../lib/appvm.py} "${appVmRegistry}" "${keyFile}" "$@"
     '';
   };
 
@@ -412,20 +148,22 @@ let
           };
         };
 
-        # Unprivileged guest user (NOT in wheel, zero sudo even inside the MicroVM).
+        # Unprivileged guest user by default; `allowSudo = true` enables sandboxed sudo inside disposable VMs.
         users.users.app = {
           isNormalUser = true;
           uid = 1000;
           home = "/home/app";
           createHome = true;
+          extraGroups = lib.optionals vm.allowSudo [ "wheel" ];
         };
+        security.sudo.wheelNeedsPassword = lib.mkIf vm.allowSudo false;
 
         # Ensure freshly formatted persistent home.img is owned by `app` on first boot.
-        systemd.tmpfiles.rules = [
+        systemd.tmpfiles.rules = lib.optionals vm.persistentHome [
           "d /home/app 0700 app users -"
         ];
 
-        # Reuse the exact same host font store paths (0 extra disk space) so CJK & emoji render cleanly.
+        # Reuse host font store paths (0 extra disk space) so CJK & emoji render cleanly.
         fonts = {
           enableDefaultPackages = true;
           packages = with pkgs; [
@@ -479,12 +217,12 @@ let
         enable = lib.mkOption {
           type = lib.types.bool;
           default = true;
-          description = "Enable this Qubes-style GUI AppVM.";
+          description = "Enable this Qubes-style KVM MicroVM.";
         };
         desktopName = lib.mkOption {
           type = lib.types.str;
           default = "${name} (MicroVM)";
-          description = "Display name shown in Noctalia / GNOME / KDE launchers.";
+          description = "Display name shown in Noctalia / KDE launchers.";
         };
         comment = lib.mkOption {
           type = lib.types.str;
@@ -501,6 +239,11 @@ let
           default = [ "Network" ];
           description = "XDG desktop menu categories.";
         };
+        createDesktopEntry = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "Generate an XDG .desktop launcher entry for this AppVM.";
+        };
         packages = lib.mkOption {
           type = lib.types.listOf lib.types.package;
           default = [ ];
@@ -512,7 +255,7 @@ let
         };
         sshPort = lib.mkOption {
           type = lib.types.port;
-          description = "Unique localhost TCP port forwarded to guest SSH (avoid 2225 used by dispvm).";
+          description = "Unique localhost TCP port forwarded to guest SSH.";
         };
         mac = lib.mkOption {
           type = lib.types.str;
@@ -553,6 +296,11 @@ let
           default = false;
           description = "Automatically launch appvm-<name>.service on graphical Wayland login.";
         };
+        allowSudo = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = "Allow passwordless sudo for the guest `app` user inside this VM (e.g. disposable sandboxes).";
+        };
         extraGuestConfig = lib.mkOption {
           type = lib.types.deferredModule;
           default = { };
@@ -567,16 +315,42 @@ in
     type = lib.types.attrsOf appVmSubmodule;
     default = { };
     description = ''
-      Reusable Qubes-style GUI AppVMs running under KVM (`microvm.nix` + `waypipe` + optional
-      PipeWire audio forwarding). Add any new app as an attribute set here to automatically get
-      a hardened MicroVM, systemd user service (`appvm-<name>.service`) with journald logging,
-      persistent isolated `/home/app`, `appvm run <name>`, and desktop icon.
+      Unified Qubes-style KVM MicroVMs (`microvm.nix` + `waypipe` + optional PipeWire audio).
+      Persistent apps (e.g. Discord, Firefox) and ephemeral sandboxes (`disposable`) share this
+      single builder and the `appvm` CLI (`appvm run`, `appvm shell`, `appvm exec`).
     '';
   };
 
   config = lib.mkMerge [
-    # Default Discord AppVM (reusable template example — disable or tune per host if desired).
     {
+      # Ephemeral disposable sandbox (replaces separate dispvm module; wiped on every stop).
+      workstation.security.appVms.disposable = {
+        enable = lib.mkDefault true;
+        desktopName = lib.mkDefault "Disposable MicroVM";
+        comment = lib.mkDefault "Ephemeral KVM sandbox (wiped on stop)";
+        createDesktopEntry = lib.mkDefault false;
+        sshPort = lib.mkDefault 2225;
+        mac = lib.mkDefault "02:00:00:10:00:01";
+        vcpu = lib.mkDefault 4;
+        mem = lib.mkDefault 4096;
+        persistentHome = lib.mkDefault false;
+        audio = lib.mkDefault false;
+        autoStop = lib.mkDefault true;
+        allowSudo = lib.mkDefault true;
+        packages = lib.mkDefault (
+          with pkgs;
+          [
+            curl
+            git
+            jq
+            python3
+            ripgrep
+            vim
+          ]
+        );
+        command = lib.mkDefault "exec bash";
+      };
+
       workstation.security.appVms.discord = {
         enable = lib.mkDefault true;
         desktopName = lib.mkDefault "Discord (MicroVM)";
@@ -647,7 +421,7 @@ in
 
       microvm.host.enable = true;
 
-      # Auto-provision a host-local Ed25519 control keypair so AppVMs & dispvm work out of the box
+      # Auto-provision a host-local Ed25519 control keypair so all AppVMs work out of the box
       # with zero secrets stored in this public Git repository.
       systemd.services =
         {
@@ -689,13 +463,7 @@ in
             wants = [ "microvm-appvm-key.service" ];
             after = [ "microvm-appvm-key.service" ];
           }
-        ) enabledAppVms
-        // lib.optionalAttrs cfg.disposableVm.enable {
-          "microvm-virtiofsd@disposable" = {
-            wants = [ "microvm-appvm-key.service" ];
-            after = [ "microvm-appvm-key.service" ];
-          };
-        };
+        ) enabledAppVms;
 
       # Per-AppVM systemd --user services: non-blocking launch, centralized journald logging,
       # automatic VM power-off on session logout/close, and optional login autostart.
@@ -723,7 +491,7 @@ in
       ) enabledAppVms;
 
       # Allow @wheel users to start/stop microvm@*.service without sudo prompts so clicking an
-      # AppVM icon in Noctalia, GNOME, or KDE works seamlessly.
+      # AppVM icon in Noctalia or KDE works seamlessly.
       security.polkit.extraConfig = ''
         polkit.addRule(function(action, subject) {
           if (action.id == "org.freedesktop.systemd1.manage-units" &&
@@ -736,9 +504,11 @@ in
 
       microvm.vms = lib.mapAttrs mkGuestConfig enabledAppVms;
 
-      environment.systemPackages = lib.optionals (enabledAppVms != { }) (
-        [ appVmCli ] ++ (lib.mapAttrsToList mkDesktopEntry enabledAppVms)
-      );
+      environment.systemPackages = [
+        appVmCli
+        pkgs.waypipe
+      ]
+      ++ (lib.mapAttrsToList mkDesktopEntry (lib.filterAttrs (_: vm: vm.createDesktopEntry) enabledAppVms));
     })
   ];
 }

@@ -16,24 +16,26 @@ let
       systemd
     ];
     text = ''
-      UNITS=(
+      STACK_UNITS=(
         prometheus-node-exporter.service
         opentelemetry-collector.service
         prometheus.service
         loki.service
         grafana.service
       )
-      ${lib.optionalString cfg.enableOpenSnitch ''
-        UNITS+=(opensnitchd.service)
-      ''}
       ${lib.optionalString cfg.enableTempo ''
-        UNITS+=(tempo.service)
+        STACK_UNITS+=(tempo.service)
+      ''}
+
+      ALL_UNITS=("''${STACK_UNITS[@]}")
+      ${lib.optionalString cfg.enableOpenSnitch ''
+        ALL_UNITS+=(opensnitchd.service)
       ''}
 
       case "''${1:-status}" in
         status)
           printf "%-34s %-10s %s\n" "UNIT" "STATE" "MEMORY"
-          for u in "''${UNITS[@]}"; do
+          for u in "''${ALL_UNITS[@]}"; do
             state="$(systemctl is-active "$u" 2>/dev/null || true)"
             mem="$(systemctl show -p MemoryCurrent --value "$u" 2>/dev/null || true)"
             if [[ "$mem" =~ ^[0-9]+$ && "$mem" -lt 18446744073709551615 ]]; then
@@ -47,11 +49,11 @@ let
           echo "Grafana: http://127.0.0.1:${toString cfg.grafanaPort}"
           ;;
         start)
-          sudo systemctl start "''${UNITS[@]}"
+          sudo systemctl start "''${STACK_UNITS[@]}"
           echo "Local observability stack started: http://127.0.0.1:${toString cfg.grafanaPort}"
           ;;
         stop)
-          sudo systemctl stop "''${UNITS[@]}"
+          sudo systemctl stop "''${STACK_UNITS[@]}"
           echo "Local observability stack paused."
           ;;
         url)
@@ -60,9 +62,9 @@ let
         *)
           cat <<'EOF'
       Usage:
-        obs status   # Show local OTel/LGTM service states & RAM usage
-        obs start    # Start local observability stack
-        obs stop     # Pause local observability stack (e.g. long flight)
+        obs status   # Show local OTel/LGTM + OpenSnitch states & RAM usage
+        obs start    # Start on-demand local OTel/LGTM stack
+        obs stop     # Stop local OTel/LGTM stack (OpenSnitch stays running)
         obs url      # Print local Grafana URL
       EOF
           exit 1
@@ -75,6 +77,16 @@ in
   options.workstation.observability = {
     enable = lib.mkEnableOption "Local localhost-only OpenTelemetry + Prometheus + Loki + Grafana stack" // {
       default = true;
+    };
+
+    autoStartStack = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Start the heavy local OTel/Prometheus/Loki/Grafana (and optional Tempo) daemons at boot.
+        Keep false on laptops to save ~500 MiB RAM & battery; run `obs start` / `obs stop` on demand.
+        OpenSnitch eBPF flow logging still starts at boot when `enableOpenSnitch = true`.
+      '';
     };
 
     enableOpenSnitch = lib.mkEnableOption "OpenSnitch eBPF per-process outbound connection monitor (silent allow/log -> journald -> Loki)" // {
@@ -447,6 +459,22 @@ in
         ${pkgs.openssl}/bin/openssl rand -hex 32 > /var/lib/grafana/secret_key
       fi
     '';
+
+    # Override NixOS's default multi-user.target wantedBy on heavy LGTM services when autoStartStack = false
+    # so they stay stopped at boot (~500 MiB RAM & battery saved) until explicitly started via `obs start`.
+    # OpenSnitch remains enabled at boot for passive eBPF flow logging into journald.
+    systemd.services = lib.mkIf (!cfg.autoStartStack) (
+      {
+        prometheus-node-exporter.wantedBy = lib.mkForce [ ];
+        opentelemetry-collector.wantedBy = lib.mkForce [ ];
+        prometheus.wantedBy = lib.mkForce [ ];
+        loki.wantedBy = lib.mkForce [ ];
+        grafana.wantedBy = lib.mkForce [ ];
+      }
+      // lib.optionalAttrs cfg.enableTempo {
+        tempo.wantedBy = lib.mkForce [ ];
+      }
+    );
 
     environment.systemPackages = [ obsCli ] ++ lib.optional cfg.enableOpenSnitch pkgs.opensnitch-ui;
   };

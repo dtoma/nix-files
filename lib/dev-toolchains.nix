@@ -1,7 +1,7 @@
 # Shared offline-ready development toolchains for C++, Python, Rust, and Haskell.
 # Single source of truth imported by:
-#   - home/dev.nix          (always-available user tools & REPLs, pinned in active generation)
-#   - modules/nixos/dev.nix (pins C++ library headers & flake inputs against nix.gc for offline use)
+#   - home/dev.nix          (lightweight always-available global tools & Python REPL)
+#   - modules/nixos/dev.nix (pins all devShells & headers against nix.gc for offline use)
 #   - flake.nix             (per-language devShells: #cpp, #cpp-clang, #python, #rust, #haskell, #all)
 pkgs:
 let
@@ -85,11 +85,10 @@ let
     ]
   );
 
-  # C / C++ build, testing, static analysis, SARIF, coverage & debugging tools.
+  # C / C++ build, testing, static analysis, coverage & debugging tools.
   cppTools = with pkgs; [
     cmake
     ninja
-    meson
     gnumake
     pkg-config
     bear # Generates compile_commands.json for clangd in Make/custom projects
@@ -98,14 +97,11 @@ let
     lldb
     valgrind
     clang-tools # clangd, clang-format, clang-tidy
-    cppcheck # Static analyzer (supports CMake CMAKE_CXX_CPPCHECK & SARIF output)
-    sarif-tools # CLI (`sarif summary`, `sarif html`, `sarif diff`) for CMake/compiler/cppcheck SARIF
+    cppcheck # Static analyzer
     gcovr # Line & branch code coverage reports (terminal + offline HTML)
-    lcov # Classic lcov/genhtml code coverage tool
-    cmake-format # cmake-format & cmake-lint for auditing CMakeLists.txt
   ];
 
-  # Common C / C++ libraries automatically exposed via NIX_CFLAGS_COMPILE, NIX_LDFLAGS,
+  # Trimmed C / C++ libraries exposed via NIX_CFLAGS_COMPILE, NIX_LDFLAGS,
   # PKG_CONFIG_PATH, and CMAKE_PREFIX_PATH inside devShells.{cpp,cpp-clang,all}.
   cppLibs = with pkgs; [
     # Core utilities, JSON, logging, testing, math & DB
@@ -115,7 +111,6 @@ let
     catch2_3
     gtest
     eigen
-    boost
     sqlite
     openssl
     zlib
@@ -129,37 +124,25 @@ let
     re2 # Linear-time regex engine
     protobuf # Protocol Buffers (protoc + C++ runtime)
     flatbuffers # Zero-copy serialization
-    grpc # gRPC C++ RPC stack
     libhwy # Google Highway portable SIMD library
 
     # Parallelism (GCC ships OpenMP libgomp natively; Clang gets llvmPackages.openmp in #cpp-clang)
     onetbb # Intel oneTBB (also backs GCC C++17/23 `std::execution::par` parallel STL)
 
-    # Game dev: windowing, 2D/3D graphics & math
-    SDL2
-    SDL2_image
-    SDL2_ttf
-    SDL2_mixer
+    # Game dev: raylib + SDL3 + Box2D + audio + OpenGL/Vulkan
+    raylib
     sdl3
     sdl3-image
     sdl3-ttf
     sdl3-mixer
-    sfml
-    raylib
-    glfw3
+    box2d # 2D rigid-body physics (v3.1 C API)
     glm
-    libGL
-    vulkan-headers
-    vulkan-loader
-
-    # Game dev: 3D & 2D physics
-    bullet # 3D rigid/soft-body physics
-    box2d # 2D rigid-body physics
-
-    # Game dev: audio & sound
     openal-soft # 3D spatial audio API
     miniaudio # Single-header audio playback/capture
     libsndfile # WAV/FLAC/OGG audio file I/O
+    libGL
+    vulkan-headers
+    vulkan-loader
   ];
 
   # Python tooling (basedpyright & ruff are also in home/emacs.nix).
@@ -214,24 +197,21 @@ in
     commonTools
     ;
 
-  # Packages installed globally in home/dev.nix so quick scripts, REPLs, and Emacs LSPs work
-  # anywhere immediately with zero setup and zero internet.
-  # Workaround: nixpkgs's cc-wrapper sets `meta.priority = 10` on BOTH gcc-wrapper and clang-wrapper,
-  # so `lib.lowPrio` (`setPrio 10`) is a no-op and triggers a buildEnv collision on `/bin/c++`.
-  # Setting priority 20 on clang lets gcc own `/bin/cc` & `/bin/c++` while keeping `clang`/`clang++` on PATH.
+  # Lightweight global environment only (no global clang/Rust/Haskell/heavy C++ build tools).
+  # Full language toolchains stay 100% offline via `nix develop /etc/nixos#<lang> --offline`
+  # (aliases: `dev-cpp`, `dev-py`, `dev-rs`, `dev-hs`) and `direnv` / Emacs `envrc`.
   homePackages =
     commonTools
     ++ [
       pkgs.gcc
-      (lib.setPrio 20 pkgs.clang)
-    ]
-    ++ cppTools
-    ++ pythonTools
-    ++ rustTools
-    ++ haskellTools;
+      pkgs.gnumake
+      pkgs.pkg-config
+      pythonEnv
+      pkgs.uv
+    ];
 
-  # Extra Nix store outputs pinned via system.extraDependencies in modules/nixos/dev.nix so
-  # weekly nix.gc never evicts C++ library headers/libs or devShell stdenvs before a flight.
+  # Pin all offline devShell toolchains, stdenvs, rustLibSrc, and C++ headers/libs in
+  # system.extraDependencies (modules/nixos/dev.nix) so weekly `nix.gc` never evicts them.
   offlineGcRoots =
     [
       pkgs.stdenv
@@ -240,6 +220,10 @@ in
       (lib.getDev pkgs.llvmPackages.openmp)
       pkgs.rustPlatform.rustLibSrc
     ]
+    ++ cppTools
     ++ cppLibs
-    ++ (map lib.getDev cppLibs);
+    ++ (map lib.getDev cppLibs)
+    ++ pythonTools
+    ++ rustTools
+    ++ haskellTools;
 }

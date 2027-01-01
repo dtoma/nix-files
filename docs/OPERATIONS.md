@@ -1,6 +1,6 @@
-# Workstation Operations Guide (`appvm`, `dispvm`, & `systemd`)
+# Workstation Operations Guide (`appvm`, `obs`, & `systemd`)
 
-Quick reference for day-to-day commands, KVM AppVMs, and all `systemd` user/system services configured in this repository.
+Quick reference for day-to-day commands, unified KVM MicroVMs, on-demand local observability, and all `systemd` user/system services configured in this repository.
 
 ---
 
@@ -13,34 +13,36 @@ Quick reference for day-to-day commands, KVM AppVMs, and all `systemd` user/syst
 | Open Emacs in Ghostty (connects to daemon) | `em [file]` |
 | Open native Wayland Emacs GUI frame | `emc [file]` |
 | Launch isolated Discord / Firefox | `appvm run discord` / `appvm run firefox` |
-| List AppVM GUI + KVM states | `appvm list` |
+| List all MicroVMs (GUI + KVM states) | `appvm list` |
 | Follow AppVM logs live | `appvm logs discord -f` |
 | Copy a download out of Firefox AppVM | `appvm pull firefox Downloads/file.pdf .` |
-| Spin up a wipe-on-close disposable shell | `dispvm ssh` *(then `dispvm stop`)* |
-| Open local Grafana dashboards | `http://127.0.0.1:3001` *(or `obs status` / `obs stop` / `obs start`)* |
-| Scaffold an offline C++/Python/Rust/Haskell project | `dev-init <lang> [dir]` *(see [`docs/DEV-ENVIRONMENTS.md`](DEV-ENVIRONMENTS.md))* |
+| Open a wipe-on-close disposable shell | `appvm shell disposable` *(or `appvm exec disposable <cmd>`)* |
+| Start / inspect / stop local Grafana (`:3001`) | `obs start` / `obs status` / `obs stop` *(off at boot by default)* |
+| Enter offline dev shell | `dev-cpp` / `dev-py` / `dev-rs` / `dev-hs` |
+| Scaffold a project from native Nix template | `nix flake init -t /etc/nixos#<lang> --offline` *(see [`docs/DEV-ENVIRONMENTS.md`](DEV-ENVIRONMENTS.md))* |
 | Pre-cache Rust crates before traveling | `dev-sync-rust` |
 
 ---
 
-## 2. KVM AppVMs (`appvm`)
+## 2. Unified KVM MicroVMs (`appvm`)
 
-Defined in [`modules/nixos/appvms.nix`](../modules/nixos/appvms.nix) and enabled per host in [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix).
+Defined in [`modules/nixos/appvms.nix`](../modules/nixos/appvms.nix), driven by the stdlib Python 3 CLI [`lib/appvm.py`](../lib/appvm.py), and tuned per host in [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix).
 
-Each AppVM runs a separate Linux kernel under **QEMU/KVM** (`balloon = true` reclaims unused RAM), with an **ephemeral OS root**, an isolated persistent `/home/app` disk image (`/var/lib/microvms/<name>/home.img`), **Waypipe** seamless Wayland windows, and host **PipeWire-Pulse** speaker/mic forwarding over a private SSH Unix socket.
+Each MicroVM runs a separate Linux kernel under **QEMU/KVM** (`balloon = true` reclaims unused RAM), with an **ephemeral OS root**, an optional isolated persistent `/home/app` disk image (`/var/lib/microvms/<name>/home.img`), **Waypipe** seamless Wayland windows, and optional host **PipeWire-Pulse** speaker/mic forwarding over a private SSH Unix socket.
 
-### Configured AppVMs
+### Configured MicroVMs
 
-| Name | Launcher Entry | SSH Port | vCPU / RAM | Persistent Home | Audio | Notes |
+| Name | Launcher Entry | SSH Port | vCPU / RAM | State | Audio | Notes |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | `discord` | **Discord (MicroVM)** | `127.0.0.1:2230` | 2 / 3072 MiB | 2 GiB (`home.img`) | Yes | Replaces host Discord; seeds `MINIMIZE_TO_TRAY: false` |
 | `firefox` | **Firefox (MicroVM)** | `127.0.0.1:2231` | 4 / 4096 MiB | 4 GiB (`home.img`) | Yes | Uses shared hardened [`firefox-policies.nix`](../modules/nixos/firefox-policies.nix) (uBlock Origin, HTTPS-Only, zero telemetry) |
+| `disposable` | *(CLI only)* | `127.0.0.1:2225` | 4 / 4096 MiB | Ephemeral (wiped on stop) | No | Replaces separate `dispvm` module; passwordless `sudo` inside guest only |
 
 ### All `appvm` Commands
 
 ```bash
 # Status & discovery
-appvm list                                  # Show [gui:active/inactive vm:active/inactive], ports, autostart
+appvm list                                  # Show [gui:active/inactive vm:active/inactive], ports, persist/ephemeral
 appvm status <name>                         # Show systemd status of both user GUI unit & KVM hypervisor unit
 
 # Launching (non-blocking via systemd --user by default)
@@ -48,6 +50,10 @@ appvm run <name>                            # Start appvm-<name>.service & retur
 appvm start <name>                          # Alias for `appvm run <name>`
 appvm run <name> --foreground               # Run attached in current terminal (for live debugging)
 appvm restart <name>                        # Restart the GUI Waypipe tunnel cleanly
+
+# Ad-hoc commands & disposable sandbox
+appvm shell disposable                      # Interactive shell in fresh ephemeral VM (wiped on stop)
+appvm exec disposable <cmd> [args...]       # Run an ad-hoc CLI or GUI app via Waypipe inside a VM
 
 # Centralized logs (journald)
 appvm logs <name>                           # Last 100 log lines from appvm-<name>.service
@@ -58,8 +64,7 @@ appvm logs <name> --since "10 min ago"      # Any journalctl flags work
 appvm pull <name> <vm-path> [host-dest]     # Copy file/dir OUT (e.g. `appvm pull firefox Downloads/doc.pdf ~/Downloads/`)
 appvm push <name> <host-src> [vm-dest]      # Copy file/dir IN  (default vm-dest: `Downloads/`)
 
-# Inspection, shutdown & factory reset
-appvm shell <name>                          # Open an interactive shell as `app` inside the MicroVM
+# Shutdown & factory reset
 appvm stop <name>                           # Stop GUI session and power off KVM VM (0 MB RAM)
 appvm reset <name>                          # Stop VM and delete /var/lib/microvms/<name>/home.img (fresh state)
 ```
@@ -87,25 +92,11 @@ workstation.security.appVms = {
 };
 ```
 
-> **Security architecture note:** AppVMs share a host-local Ed25519 control keypair generated at boot by `microvm-appvm-key.service` (`/var/lib/microvms/appvm-key/id_ed25519`, `0640 root:wheel`, never committed to Git). Guests only see the read-only public key mount (`/etc/ssh/appvm-keys`) and `/nix/store` — never your host `$HOME`, `~/.ssh`, or YubiKeys (`IdentitiesOnly=yes`, `ForwardAgent=no`). A scoped Polkit rule lets `@wheel` start/stop `microvm@*.service` without password prompts when clicking launcher icons.
+> **Security architecture note:** MicroVMs share a host-local Ed25519 control keypair generated at boot by `microvm-appvm-key.service` (`/var/lib/microvms/appvm-key/id_ed25519`, `0640 root:wheel`, never committed to Git). Guests only see the read-only public key mount (`/etc/ssh/appvm-keys`) and `/nix/store` — never your host `$HOME`, `~/.ssh`, or YubiKeys (`IdentitiesOnly=yes`, `ForwardAgent=no`). A scoped Polkit rule lets `@wheel` start/stop `microvm@*.service` without password prompts when clicking launcher icons.
 
 ---
 
-## 3. Disposable MicroVM (`dispvm`)
-
-Defined in [`modules/nixos/security.nix`](../modules/nixos/security.nix). Completely ephemeral (no persistent `home.img` — every `dispvm stop` discards all state). Consumes **0 MB RAM / 0% battery** until started.
-
-```bash
-dispvm start                    # Boot fresh ephemeral KVM MicroVM (4 vCPU, 4096 MiB, port 2225)
-dispvm ssh                      # Shell into dispvm (auto-starts if stopped)
-dispvm gui <cmd> [args...]      # Run an isolated GUI app over Waypipe
-dispvm status                   # Inspect microvm@disposable.service
-dispvm stop                     # Power off and wipe all ephemeral state
-```
-
----
-
-## 4. Systemd User Services (`systemctl --user`)
+## 3. Systemd User Services (`systemctl --user`)
 
 Managed declaratively by NixOS and Home Manager (`systemd.user.startServices = "sd-switch"` automatically reloads changed user units on `nh os switch`).
 
@@ -116,9 +107,9 @@ Managed declaratively by NixOS and Home Manager (`systemd.user.startServices = "
 | `appvm-firefox.service` | [`modules/nixos/appvms.nix`](../modules/nixos/appvms.nix) | On demand *(or `autostart = true`)* | Same lifecycle as above for hardened Firefox MicroVM.<br>Control: `appvm run/stop/logs firefox` |
 | `docker.service` *(rootless)* | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | User login | Rootless Docker daemon (sets `DOCKER_HOST` automatically — no `sudo docker` needed).<br>Check: `systemctl --user status docker.service` |
 | `pipewire.service` / `pipewire-pulse.service` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | User login | Audio & microphone stack (`$XDG_RUNTIME_DIR/pulse/native` is also forwarded into AppVMs).<br>Restart if audio glitches: `systemctl --user restart pipewire pipewire-pulse` |
-| `xdg-desktop-portal*.service` | [`modules/nixos/desktop-nnn.nix`](../modules/nixos/desktop-nnn.nix) | On demand | Per-desktop routed portals (Niri → GNOME/GTK/keyring, GNOME → GNOME/GTK, KDE → KDE). |
+| `xdg-desktop-portal*.service` | [`modules/nixos/desktop-nnn.nix`](../modules/nixos/desktop-nnn.nix) | On demand | Per-desktop routed portals (Niri → GNOME/GTK/keyring, KDE → KDE). |
 
-> **Why Noctalia is NOT a systemd user service:** In [`home/noctalia.nix`](../home/noctalia.nix), `systemd.enable = false` is intentional — Noctalia is launched exclusively inside Niri via `spawn-at-startup "noctalia"` in [`dots/niri/config.kdl`](../dots/niri/config.kdl) so it never collides with GNOME or KDE Plasma fallback sessions.
+> **Why Noctalia is NOT a systemd user service:** In [`home/noctalia.nix`](../home/noctalia.nix), `systemd.enable = false` is intentional — Noctalia is launched exclusively inside Niri via `spawn-at-startup "noctalia"` in [`dots/niri/config.kdl`](../dots/niri/config.kdl) so it never collides with the KDE Plasma fallback session.
 
 ### Quick `systemctl --user` Commands
 
@@ -131,33 +122,30 @@ systemctl --user --failed                                    # Check for any fai
 
 ---
 
-## 5. Systemd System Services (`systemctl`)
+## 4. Systemd System Services (`systemctl`)
 
-| Unit | Source | Purpose & Useful Commands |
-| :--- | :--- | :--- |
-| `microvm@<name>.service` | [`modules/nixos/appvms.nix`](../modules/nixos/appvms.nix) / [`security.nix`](../modules/nixos/security.nix) | QEMU/KVM hypervisor for each AppVM (`discord`, `firefox`, `disposable`).<br>Boot/kernel logs: `journalctl -u microvm@discord.service -n 100` |
-| `microvm-virtiofsd@<name>.service` | `microvm.nix` | Serves read-only `/nix/store` and `/etc/ssh/appvm-keys` into the guest via `virtiofs`. |
-| `microvm-appvm-key.service` | [`modules/nixos/appvms.nix`](../modules/nixos/appvms.nix) | Oneshot boot service that ensures the host-local Ed25519 AppVM keypair exists with tight permissions. |
-| `bolt.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Thunderbolt / USB4 PCIe DMA authorization.<br>Commands: `boltctl list`, `boltctl enroll <uuid>` |
-| `fwupd.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | LVFS BIOS & hardware firmware security updates.<br>Commands: `fwupdmgr refresh && fwupdmgr get-updates` |
-| `fprintd.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Goodix fingerprint reader daemon.<br>Commands: `fprintd-enroll`, `fprintd-list dtoma` |
-| `pcscd.service` | [`modules/nixos/security.nix`](../modules/nixos/security.nix) | Smartcard / YubiKey FIDO2 & PIV daemon.<br>Check key: `ykman info` |
-| `power-profiles-daemon.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Power modes (`power-saver` / `balanced` / `performance`, wired into Noctalia).<br>Command: `powerprofilesctl get` |
-| `tailscaled.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Tailscale VPN mesh.<br>Commands: `tailscale status`, `sudo tailscale up` |
-| `apparmor.service` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Linux AppArmor LSM confinement. |
-| `nix-gc.timer` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Weekly automatic garbage collection (`--delete-older-than 30d`).<br>Manual clean: `nh clean all --keep 5` |
-| `cups.service` *(disabled)* | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Intentionally disabled (`services.printing.enable = false`); flip to `true` when you need to print. |
-| `opentelemetry-collector.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Local OTel Collector (`127.0.0.1:4317/:4318`) scraping `node_exporter` and `journald`, exporting to local Prometheus & Loki (and optionally dual-exporting to the homelab NUC). |
-| `prometheus.service` / `prometheus-node-exporter.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only metrics store (`127.0.0.1:9090`, 7-day retention) & hardware/battery/thermal/Wi-Fi/systemd exporter (`127.0.0.1:9100`). |
-| `loki.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only Loki 3.x OTLP log store (`127.0.0.1:3100`, 7-day compactor retention). |
-| `grafana.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only Grafana UI (`http://127.0.0.1:3001`, read-only anonymous Viewer, pre-provisioned dashboards). |
-| `opensnitchd.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | OpenSnitch eBPF per-process outbound network monitor (`DefaultAction=allow`, logs every `process -> dst_ip:port` via syslog into Loki/Grafana). Run `opensnitch-ui` anytime for interactive inspection/rules. |
+| Unit | Source | Boot | Purpose & Useful Commands |
+| :--- | :--- | :---: | :--- |
+| `microvm@<name>.service` | [`modules/nixos/appvms.nix`](../modules/nixos/appvms.nix) | On demand | QEMU/KVM hypervisor for each MicroVM (`discord`, `firefox`, `disposable`).<br>Boot/kernel logs: `journalctl -u microvm@discord.service -n 100` |
+| `microvm-virtiofsd@<name>.service` | `microvm.nix` | On demand | Serves read-only `/nix/store` and `/etc/ssh/appvm-keys` into the guest via `virtiofs`. |
+| `microvm-appvm-key.service` | [`modules/nixos/appvms.nix`](../modules/nixos/appvms.nix) | Yes | Oneshot boot service that ensures the host-local Ed25519 AppVM keypair exists with tight permissions. |
+| `bolt.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Yes | Thunderbolt / USB4 PCIe DMA authorization (`boltctl list`, `boltctl enroll <uuid>`). |
+| `fwupd.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | On demand | LVFS BIOS & hardware firmware updates (`fwupdmgr refresh && fwupdmgr get-updates`). |
+| `fprintd.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | On demand | Goodix fingerprint reader daemon (`fprintd-enroll`, `fprintd-list dtoma`). |
+| `pcscd.service` | [`modules/nixos/security.nix`](../modules/nixos/security.nix) | Yes | Smartcard / YubiKey FIDO2 & PIV daemon (`ykman info`). |
+| `power-profiles-daemon.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Yes | Power modes (`powerprofilesctl get`, wired into Noctalia). |
+| `tailscaled.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Yes | Tailscale VPN mesh (`tailscale status`, `sudo tailscale up`). |
+| `apparmor.service` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Yes | Linux AppArmor LSM confinement. |
+| `nix-gc.timer` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Weekly | Automatic garbage collection (`--delete-older-than 30d`). Manual clean: `nh clean all --keep 5` |
+| `opensnitchd.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Yes | Lightweight passive OpenSnitch eBPF outbound flow monitor (`process -> dst_ip:port` → `journald`). Run `opensnitch-ui` anytime. |
+| `opentelemetry-collector` / `prometheus` / `prometheus-node-exporter` / `loki` / `grafana` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | **On demand** | Heavy local LGTM stack (`127.0.0.1` only). Start with `obs start`, pause with `obs stop` (set `autoStartStack = true` to run at boot). |
+| `cups.service` *(disabled)* | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | No | Intentionally disabled (`services.printing.enable = false`); flip to `true` when you need to print. |
 
 ---
 
-## 6. Local Observability Stack (`obs` & Grafana)
+## 5. Local Observability Stack (`obs` & Grafana)
 
-Defined in [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) with declarative dashboards in [`modules/nixos/dashboards/`](../modules/nixos/dashboards/). All services bind strictly to **`127.0.0.1`** (zero exposed ports when traveling).
+Defined in [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) with declarative dashboards in [`modules/nixos/dashboards/`](../modules/nixos/dashboards/). All services bind strictly to **`127.0.0.1`** (zero exposed ports when traveling). By default `autoStartStack = false` keeps the 5 LGTM daemons stopped at boot (~500 MiB RAM & battery saved); **OpenSnitch** stays active passively in the background logging outbound connections to `journald`.
 
 - **Grafana UI:** `http://127.0.0.1:3001` (instant read-only Viewer access, zero login needed)
 - **Pre-provisioned Dashboards:**
@@ -166,16 +154,15 @@ Defined in [`modules/nixos/observability.nix`](../modules/nixos/observability.ni
   3. **Systemd, AppVMs & Security Logs** — active/failed systemd units, journald error spikes, `appvm-*` / `microvm@*` logs, and `sudo` / `polkit` / `bolt` / `apparmor` events.
 - **Quick CLI:**
   ```bash
-  obs status    # Check service states and live RAM footprint of each component
-  obs stop      # Pause the stack (e.g. long flight on battery)
-  obs start     # Resume the stack
+  obs start     # Start on-demand OTel/Prometheus/Loki/Grafana stack
+  obs status    # Check service states (LGTM + OpenSnitch) and live RAM usage
+  obs stop      # Stop LGTM stack (OpenSnitch keeps logging to journald)
   obs url       # Print http://127.0.0.1:3001
   ```
-- **Staging for Homelab:** Edit JSON dashboards in [`modules/nixos/dashboards/`](../modules/nixos/dashboards/), run `nh os test`, verify live at `http://127.0.0.1:3001`, then promote to `dtoma/homelab`. Set `workstation.observability.enableTempo = true` to test traces locally, or set `remoteGateway = "nuc.tailnet.ts.net:4317"` to dual-export to your homelab NUC.
 
 ---
 
-## 7. Centralized Logging (`journalctl`)
+## 6. Centralized Logging (`journalctl`)
 
 ```bash
 # AppVM GUI / Waypipe / app stdout+stderr (user journal)
@@ -184,6 +171,9 @@ appvm logs firefox -n 50
 
 # AppVM KVM hypervisor / guest boot console (system journal)
 journalctl -u microvm@discord.service -b --no-pager
+
+# OpenSnitch outbound flow logs (even when Grafana is stopped!)
+journalctl -t opensnitch-flow -n 50 --no-pager
 
 # Emacs daemon logs
 journalctl --user -u emacs.service -b --no-pager
@@ -197,7 +187,7 @@ systemctl --failed
 
 ---
 
-## 8. Live-Editable Configs vs. NixOS Rebuild
+## 7. Live-Editable Configs vs. NixOS Rebuild
 
 | File(s) | Reload Mechanism | Needs `nh os switch`? |
 | :--- | :--- | :---: |

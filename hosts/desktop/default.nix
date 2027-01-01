@@ -6,7 +6,7 @@
 }:
 
 {
-  # Desktop Workstation (NVIDIA RTX 3060 — Gaming + Photo Editing + NNN/GNOME/KDE)
+  # Desktop Workstation (NVIDIA RTX 3060 — Gaming + Photo Editing + NNN/KDE)
   # TODO: generate & import ./hardware-configuration.nix when migrating from Debian -> NixOS:
   # imports = [ ./hardware-configuration.nix ];
   fileSystems."/" = lib.mkDefault {
@@ -55,12 +55,10 @@
 
   services.tailscale.enable = true;
 
-  workstation.security = {
-    disposableVm = {
-      enable = true;
-      vcpu = 4;
-      mem = 4096;
-    };
+  workstation.security.appVms.disposable = {
+    enable = true;
+    vcpu = 4;
+    mem = 4096;
   };
 
   environment.systemPackages = with pkgs; [
