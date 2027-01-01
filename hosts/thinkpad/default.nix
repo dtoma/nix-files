@@ -8,7 +8,10 @@
 
   networking.hostName = "thinkpad";
 
-  boot.loader.systemd-boot.enable = true;
+  boot.loader.systemd-boot = {
+    enable = true;
+    editor = false; # Prevent boot-menu `init=/bin/sh` kernel param tampering
+  };
   boot.loader.efi.canTouchEfiVariables = true;
   boot.supportedFilesystems = [ "nfs" ];
 
@@ -26,6 +29,7 @@
   # ThinkPad X13 Gen 4 AMD hardware features:
   hardware.enableRedistributableFirmware = true;
   services.fwupd.enable = true; # LVFS BIOS & firmware security updates
+  services.hardware.bolt.enable = true; # Authorize Thunderbolt/USB4 PCIe DMA devices explicitly
   services.fprintd.enable = true; # Goodix 27c6:6594 fingerprint reader
   services.power-profiles-daemon.enable = true; # Integrates with amd_pstate=active & Noctalia
   networking.modemmanager.enable = true; # Quectel EM05-G cellular WWAN
@@ -63,18 +67,22 @@
       mem = 4096;
     };
     # Reusable Qubes-style GUI AppVMs (KVM + Waypipe + PipeWire-Pulse audio, persistent isolated /home/app).
-    # Discord is wrapped by default (`Discord (MicroVM)` in launcher or `appvm run discord`).
+    # Both Discord and Firefox are wrapped by default (`appvm run discord` / `appvm run firefox`).
     appVms = {
       discord = {
         enable = true;
         autostart = false; # Flip true to auto-launch appvm-discord.service on graphical login
       };
+      firefox = {
+        enable = true; # Host Firefox stays installed for now (YubiKey WebAuthn / video calls)
+        autostart = false;
+      };
       # Example — wrap another app in ~10 lines:
       # signal = {
       #   desktopName = "Signal (MicroVM)";
       #   icon = "signal-desktop";
-      #   sshPort = 2231;
-      #   mac = "02:00:00:10:01:02";
+      #   sshPort = 2232;
+      #   mac = "02:00:00:10:01:03";
       #   packages = [ pkgs.signal-desktop ];
       #   command = "exec signal-desktop --ozone-platform=wayland --disable-gpu";
       # };

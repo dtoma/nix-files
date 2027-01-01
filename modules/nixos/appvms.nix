@@ -76,6 +76,20 @@ let
           -o ConnectTimeout=3
       }
 
+      scp_opts() {
+        local port="$1"
+        printf '%s\n' \
+          -r \
+          -i "$KEY_FILE" \
+          -P "$port" \
+          -o IdentitiesOnly=yes \
+          -o ForwardAgent=no \
+          -o StrictHostKeyChecking=no \
+          -o UserKnownHostsFile=/dev/null \
+          -o LogLevel=ERROR \
+          -o ConnectTimeout=3
+      }
+
       wait_ssh() {
         local name="$1"
         local port="$2"
@@ -191,6 +205,36 @@ let
           systemctl --user restart "appvm-''${name}.service"
           echo "Restarted appvm-''${name}.service"
           ;;
+        pull)
+          name="''${2:-}"
+          src="''${3:-}"
+          dst="''${4:-.}"
+          if [[ -z "$name" || -z "$src" ]]; then
+            echo "Usage: appvm pull <name> <vm-path> [host-dest]" >&2
+            exit 1
+          fi
+          require_vm "$name"
+          desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
+          port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
+          ensure_started "$name" "$desktop_name" "$port"
+          mapfile -t opts < <(scp_opts "$port")
+          exec scp "''${opts[@]}" "app@127.0.0.1:$src" "$dst"
+          ;;
+        push)
+          name="''${2:-}"
+          src="''${3:-}"
+          dst="''${4:-Downloads/}"
+          if [[ -z "$name" || -z "$src" ]]; then
+            echo "Usage: appvm push <name> <host-src> [vm-dest]" >&2
+            exit 1
+          fi
+          require_vm "$name"
+          desktop_name="$(jq -r --arg n "$name" '.[$n].desktopName' "$REGISTRY")"
+          port="$(jq -r --arg n "$name" '.[$n].sshPort' "$REGISTRY")"
+          ensure_started "$name" "$desktop_name" "$port"
+          mapfile -t opts < <(scp_opts "$port")
+          exec scp "''${opts[@]}" "$src" "app@127.0.0.1:$dst"
+          ;;
         shell)
           name="''${2:-}"
           if [[ -z "$name" ]]; then
@@ -252,6 +296,8 @@ let
         appvm list                        # List configured AppVMs and GUI/VM state
         appvm run <name> [--foreground]   # Launch AppVM via systemd --user (returns immediately)
         appvm logs <name> [-f]            # View/follow centralized journald logs
+        appvm pull <name> <vm-src> [dst]  # Copy a file/dir out of the AppVM via scp
+        appvm push <name> <src> [vm-dst]  # Copy a file/dir into the AppVM (default: Downloads/)
         appvm restart <name>              # Restart the AppVM GUI session
         appvm stop <name>                 # Stop GUI session and power off MicroVM
         appvm status <name>               # Show both user & hypervisor systemd status
@@ -550,6 +596,35 @@ in
             printf '{\n  "SKIP_HOST_UPDATE": true,\n  "MINIMIZE_TO_TRAY": false\n}\n' > "$HOME/.config/discord/settings.json"
           fi
           exec discord --ozone-platform=wayland --enable-features=UseOzonePlatform,WaylandWindowDecorations --disable-gpu --disable-gpu-compositing
+        '';
+      };
+
+      workstation.security.appVms.firefox = {
+        enable = lib.mkDefault true;
+        desktopName = lib.mkDefault "Firefox (MicroVM)";
+        comment = lib.mkDefault "Isolated Firefox inside a KVM MicroVM (hardened policies, uBlock Origin, PipeWire audio)";
+        icon = lib.mkDefault "firefox";
+        categories = lib.mkDefault [
+          "Network"
+          "WebBrowser"
+        ];
+        sshPort = lib.mkDefault 2231;
+        mac = lib.mkDefault "02:00:00:10:01:02";
+        vcpu = lib.mkDefault 4;
+        mem = lib.mkDefault 4096;
+        persistentHome = lib.mkDefault true;
+        homeSizeMiB = lib.mkDefault 4096;
+        audio = lib.mkDefault true;
+        autoStop = lib.mkDefault true;
+        autostart = lib.mkDefault false;
+        packages = lib.mkDefault [ ];
+        extraGuestConfig = {
+          imports = [ ./firefox-policies.nix ];
+        };
+        command = lib.mkDefault ''
+          mkdir -p "$HOME/Downloads"
+          export MOZ_ENABLE_WAYLAND=1
+          exec firefox
         '';
       };
     }
