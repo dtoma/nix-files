@@ -24,7 +24,9 @@ Your workstation is pre-configured for rapid learning projects across **C++**, *
 | Search Haskell types/docs offline | `hoogle "(a -> b) -> [a] -> [b]"` |
 | Look up C/POSIX syscalls & libc offline | `man 2 epoll` / `man 3 memcpy` |
 | Benchmark any CLI command | `hyperfine './build/app'` |
-| Re-run tests automatically on file save | `fd -e cpp -e h | entr -c ctest --test-dir build --output-on-failure` |
+| Inspect CMake build timing / SARIF / coverage | `cmake-audit trace` / `cmake-audit sarif` / `cmake-audit coverage` |
+| Run CMake presets (build + test / audit / ASan) | `cmake --workflow --preset check` *(or `audit`, `sanitizers`, `coverage`)* |
+| Re-run tests automatically on file save | `fd -e cpp -e h | entr -c ctest --test-dir build/debug --output-on-failure` |
 | Emacs: compile / LSP actions / reload envrc | `C-x p c` (project compile), `C-c l a` (code actions), `C-c e a` (`envrc-allow`) |
 
 ---
@@ -36,8 +38,9 @@ Your workstation is pre-configured for rapid learning projects across **C++**, *
 | Category | Packages Included | How to Use / Link |
 | :--- | :--- | :--- |
 | **Compilers** | `gcc` / `g++` (default `cc`/`c++`), `clang` / `clang++` | `#cpp` uses GCC + native OpenMP (`libgomp`); `#cpp-clang` uses Clang + `llvmPackages.openmp` (`libomp`). |
-| **Build & Tooling** | `cmake`, `ninja`, `meson`, `gnumake`, `pkg-config`, `bear`, `ccache` | `cmake -B build -G Ninja` (use `bear -- make` for plain Makefiles). |
-| **Debug & LSP** | `gdb`, `lldb`, `valgrind`, `clangd`, `clang-format`, `clang-tidy` | Symlink `ln -sf build/compile_commands.json .` so Emacs `clangd` resolves all Nix headers. |
+| **Build & Tooling** | `cmake` (4.1.6), `ninja`, `meson`, `gnumake`, `pkg-config`, `bear`, `ccache`, `cmake-format` | `cmake --workflow --preset check` (use `bear -- make` for Makefiles; `cmake-lint` audits `CMakeLists.txt`). |
+| **Testing, Audit & SARIF** | `ctest`, `clang-tidy`, `cppcheck` (2.18.3), `sarif-tools`, `gcovr`, `lcov`, `gdb`, `lldb`, `valgrind` | `CMAKE_EXPORT_SARIF=ON`, `cmake-audit sarif\|emacs\|trace\|coverage\|cdash`, and automatic build instrumentation. |
+| **Debug & LSP** | `clangd`, `clang-format` | Symlink `ln -sf build/debug/compile_commands.json .` so Emacs `clangd` resolves all Nix headers. |
 | **Core & Systems** | `fmt`, `nlohmann_json`, `spdlog`, `catch2_3`, `gtest`, `eigen`, `boost`, `sqlite`, `openssl`, `zlib`, `cli11`, `curl`, `zstd` | CMake `find_package(...)` or `pkg-config` inside `/etc/nixos#cpp`. |
 | **Google OSS & SIMD** | `abseil-cpp`, `gbenchmark`, `re2`, `protobuf`, `flatbuffers`, `grpc`, `libhwy` (Highway SIMD) | `find_package(absl)`, `find_package(benchmark)`, `pkg_check_modules(... libhwy)`. |
 | **Parallelism** | OpenMP (`-fopenmp`) + `onetbb` | `g++ -fopenmp` (`#cpp`), `clang++ -fopenmp` (`#cpp-clang`), `-ltbb` for GCC `std::execution::par`. |
@@ -559,7 +562,56 @@ uvicorn stats_api.main:app --reload
 
 ---
 
-## 4. Pre-Flight Checklist (Before a Train or Plane Trip)
+## 4. CMake 4.1 Testing, Auditing, SARIF, Coverage & Build Instrumentation
+
+`nixos-26.05` ships **CMake 4.1.6**, which includes native **SARIF diagnostic export** (`CMAKE_EXPORT_SARIF`), **CTest** test discovery, and **CMake Build Instrumentation** (timing, target dependencies, CPU load, host RAM deltas, Perfetto flame graphs, and CDash XML telemetry).
+
+### Automatic Build Instrumentation (Zero Project Boilerplate)
+[`home/dev.nix`](../home/dev.nix) installs user-level CMake instrumentation queries at:
+- `~/.config/cmake/instrumentation-a37d1069-1972-4901-b9c9-f194aaf2b6e0/v1/query/workstation.json` *(CMake 4.1.6 experimental UUID)*
+- `~/.config/cmake/instrumentation/v1/query/workstation.json` *(CMake 4.3+ stable path)*
+
+Whenever you run `cmake --build`, `cmake --install`, or `ctest` in **any** CMake project (never inside Nix sandboxes), [`lib/cmake-instrument-callback.py`](../lib/cmake-instrument-callback.py) automatically:
+1. Archives raw index + snippet JSONs into `<build>/instrumentation/<index>/`,
+2. Generates a multi-lane Chrome/Perfetto **flame graph** at `<build>/instrumentation/latest-trace.json` (open in `https://ui.perfetto.dev/` or `about://tracing` — includes host RAM usage counter track!),
+3. Writes an offline terminal summary at `<build>/instrumentation/latest-summary.txt`,
+4. Best-effort sends a structured OTLP log record (`service.name = "cmake-instrumentation"`) to your local OpenTelemetry Collector (`http://127.0.0.1:4318/v1/logs`, 200ms timeout, silently skipped if `obs stop` was run) so build/test timings also appear in your local Grafana (`http://127.0.0.1:3001`).
+
+### Presets & Workflows (`dev-init cpp`)
+Every project created with `dev-init cpp <dir>` includes a v6 `CMakePresets.json`, `.clang-tidy`, `CTestConfig.cmake`, Catch2 `catch_discover_tests()`, and `CMAKE_EXPORT_SARIF=ON`:
+
+```bash
+# Fast daily loop: configure + build + CTest
+cmake --workflow --preset check
+ln -sf build/debug/compile_commands.json .
+
+# Catch memory & UB bugs (AddressSanitizer + UndefinedBehaviorSanitizer)
+cmake --workflow --preset sanitizers
+
+# Full static audit (clang-tidy + cppcheck + CMake SARIF + GCC per-TU SARIF)
+cmake --workflow --preset audit
+cmake-audit sarif build/audit       # prints summary + generates build/audit/audit-report.html
+cmake-audit emacs build/audit       # clickable file:line:col output for Emacs M-x compile
+
+# Line & branch code coverage (gcov / gcovr)
+cmake --workflow --preset coverage
+cmake-audit coverage build/coverage # terminal table + build/coverage/coverage.html
+
+# Inspect build/test timing & Perfetto trace path
+cmake-audit trace build/debug
+
+# Lint CMakeLists.txt itself
+cmake-audit lint CMakeLists.txt
+```
+
+### CDash Dashboard Mode (Offline Now, Homelab Later)
+`cmake-audit cdash <build-dir>` exports `CTEST_USE_INSTRUMENTATION=1`, `CTEST_EXPERIMENTAL_INSTRUMENTATION=a37d1069-1972-4901-b9c9-f194aaf2b6e0`, and `CTEST_USE_VERBOSE_INSTRUMENTATION=1`, then runs CTest in Dashboard Client mode (`Configure.xml`, `Build.xml`, `Test.xml` with full per-command instrumentation attached):
+- **Offline:** `cmake-audit cdash build/debug` generates full CTest XML reports locally under `build/debug/Testing/`.
+- **Homelab CDash (optional future service):** Uncomment `CTEST_DROP_*` in `CTestConfig.cmake` and run `cmake-audit cdash build/debug --submit` to upload flame graphs & test trends to a self-hosted CDash instance.
+
+---
+
+## 5. Pre-Flight Checklist (Before a Train or Plane Trip)
 
 Run these once while online:
 

@@ -58,17 +58,166 @@ let
       set(CMAKE_CXX_STANDARD_REQUIRED ON)
       set(CMAKE_CXX_EXTENSIONS OFF)
       set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+      set(CMAKE_EXPORT_SARIF ON)
+
+      option(ENABLE_SARIF_DIAGNOSTICS "Emit per-TU GCC SARIF diagnostics (*.sarif)" OFF)
 
       find_package(fmt REQUIRED)
       find_package(Catch2 3 REQUIRED)
 
       add_executable(app src/main.cpp)
       target_link_libraries(app PRIVATE fmt::fmt)
+      target_compile_options(app PRIVATE -Wall -Wextra -Wpedantic)
+      if(ENABLE_SARIF_DIAGNOSTICS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(app PRIVATE -fdiagnostics-format=sarif-file)
+      endif()
 
-      enable_testing()
-      add_executable(tests tests/test_main.cpp)
-      target_link_libraries(tests PRIVATE Catch2::Catch2WithMain fmt::fmt)
-      add_test(NAME unit_tests COMMAND tests)
+      include(CTest)
+      if(BUILD_TESTING)
+        include(Catch)
+        add_executable(tests tests/test_main.cpp)
+        target_link_libraries(tests PRIVATE Catch2::Catch2WithMain fmt::fmt)
+        target_compile_options(tests PRIVATE -Wall -Wextra -Wpedantic)
+        if(ENABLE_SARIF_DIAGNOSTICS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+          target_compile_options(tests PRIVATE -fdiagnostics-format=sarif-file)
+        endif()
+        catch_discover_tests(tests)
+      endif()
+      EOF
+          cat > "$dir/CMakePresets.json" <<'EOF'
+      {
+        "version": 6,
+        "configurePresets": [
+          {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "''${sourceDir}/build/''${presetName}",
+            "cacheVariables": {
+              "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+              "CMAKE_EXPORT_SARIF": "ON"
+            }
+          },
+          {
+            "name": "debug",
+            "displayName": "Debug (Ninja + SARIF + compile_commands)",
+            "inherits": "base",
+            "cacheVariables": {
+              "CMAKE_BUILD_TYPE": "Debug"
+            }
+          },
+          {
+            "name": "release",
+            "displayName": "Release (Optimized)",
+            "inherits": "base",
+            "cacheVariables": {
+              "CMAKE_BUILD_TYPE": "Release"
+            }
+          },
+          {
+            "name": "sanitizers",
+            "displayName": "ASan + UBSan",
+            "inherits": "base",
+            "cacheVariables": {
+              "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+              "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+              "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+            }
+          },
+          {
+            "name": "audit",
+            "displayName": "Audit (clang-tidy + cppcheck + SARIF)",
+            "inherits": "base",
+            "cacheVariables": {
+              "CMAKE_BUILD_TYPE": "Debug",
+              "ENABLE_SARIF_DIAGNOSTICS": "ON",
+              "CMAKE_CXX_CLANG_TIDY": "clang-tidy",
+              "CMAKE_CXX_CPPCHECK": "cppcheck;--enable=warning,style,performance,portability;--inline-suppr;--quiet"
+            }
+          },
+          {
+            "name": "coverage",
+            "displayName": "Coverage (gcov / gcovr)",
+            "inherits": "base",
+            "cacheVariables": {
+              "CMAKE_BUILD_TYPE": "Debug",
+              "CMAKE_CXX_FLAGS": "--coverage -O0 -g",
+              "CMAKE_EXE_LINKER_FLAGS": "--coverage"
+            }
+          }
+        ],
+        "buildPresets": [
+          { "name": "debug", "configurePreset": "debug" },
+          { "name": "release", "configurePreset": "release" },
+          { "name": "sanitizers", "configurePreset": "sanitizers" },
+          { "name": "audit", "configurePreset": "audit" },
+          { "name": "coverage", "configurePreset": "coverage" }
+        ],
+        "testPresets": [
+          { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+          { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+          { "name": "sanitizers", "configurePreset": "sanitizers", "output": { "outputOnFailure": true } },
+          { "name": "audit", "configurePreset": "audit", "output": { "outputOnFailure": true } },
+          { "name": "coverage", "configurePreset": "coverage", "output": { "outputOnFailure": true } }
+        ],
+        "workflowPresets": [
+          {
+            "name": "check",
+            "steps": [
+              { "type": "configure", "name": "debug" },
+              { "type": "build", "name": "debug" },
+              { "type": "test", "name": "debug" }
+            ]
+          },
+          {
+            "name": "sanitizers",
+            "steps": [
+              { "type": "configure", "name": "sanitizers" },
+              { "type": "build", "name": "sanitizers" },
+              { "type": "test", "name": "sanitizers" }
+            ]
+          },
+          {
+            "name": "audit",
+            "steps": [
+              { "type": "configure", "name": "audit" },
+              { "type": "build", "name": "audit" },
+              { "type": "test", "name": "audit" }
+            ]
+          },
+          {
+            "name": "coverage",
+            "steps": [
+              { "type": "configure", "name": "coverage" },
+              { "type": "build", "name": "coverage" },
+              { "type": "test", "name": "coverage" }
+            ]
+          }
+        ]
+      }
+      EOF
+          cat > "$dir/.clang-tidy" <<'EOF'
+      Checks: >
+        bugprone-*,
+        clang-analyzer-*,
+        modernize-*,
+        performance-*,
+        readability-*,
+        -modernize-use-trailing-return-type,
+        -readability-magic-numbers,
+        -readability-identifier-length
+      WarningsAsErrors: ""
+      HeaderFilterRegex: '^(src|include)/'
+      EOF
+          cat > "$dir/CTestConfig.cmake" <<EOF
+      # Optional CDash dashboard client metadata (used by 'cmake-audit cdash' / 'ctest -D Experimental').
+      set(CTEST_PROJECT_NAME "$name")
+      set(CTEST_NIGHTLY_START_TIME "01:00:00 UTC")
+      # Uncomment once you host a CDash instance (e.g. on your homelab NUC):
+      # set(CTEST_DROP_METHOD "https")
+      # set(CTEST_DROP_SITE "cdash.home.arpa")
+      # set(CTEST_DROP_LOCATION "/submit.php?project=$name")
+      # set(CTEST_DROP_SITE_CDASH TRUE)
       EOF
           cat > "$dir/src/main.cpp" <<'EOF'
       #include <fmt/core.h>
@@ -86,10 +235,11 @@ let
       }
       EOF
           printf 'build/\ncompile_commands.json\n.direnv/\n' > "$dir/.gitignore"
-          echo "Scaffolded C++23 project in $dir"
+          echo "Scaffolded C++23 project (CMakePresets + SARIF + CTest + clang-tidy + coverage) in $dir"
           echo "Next:"
           echo "  cd \"$dir\" && direnv allow"
-          echo "  cmake -B build -G Ninja && ln -sf build/compile_commands.json . && cmake --build build && ctest --test-dir build --output-on-failure"
+          echo "  cmake --workflow --preset check && ln -sf build/debug/compile_commands.json ."
+          echo "  cmake --workflow --preset audit && cmake-audit sarif build/audit && cmake-audit trace build/audit"
           ;;
 
         python)
@@ -333,12 +483,177 @@ let
       echo "    (See $mirror/Cargo.toml for exact cached crate versions.)"
     '';
   };
+
+  # CMake 4.1+ build instrumentation callback: archives timing/memory snippets, writes Perfetto
+  # trace.json + text summary, and best-effort logs build telemetry to local OTel (127.0.0.1:4318).
+  cmakeInstrumentCallback = pkgs.writeShellApplication {
+    name = "cmake-instrument-callback";
+    runtimeInputs = [ pkgs.python3 ];
+    text = ''
+      exec python3 ${../lib/cmake-instrument-callback.py} "$@"
+    '';
+  };
+
+  # User-level CMake instrumentation query (applies automatically to all user CMake projects,
+  # never inside Nix sandbox builds).
+  cmakeInstrumentationQuery = builtins.toJSON {
+    version = 1;
+    queries = [
+      "staticSystemInformation"
+      "dynamicSystemInformation"
+    ];
+    hooks = [
+      "postCMakeBuild"
+      "postInstall"
+      "postTest"
+    ];
+    callbacks = [ "${cmakeInstrumentCallback}/bin/cmake-instrument-callback" ];
+  };
+
+  # Unified CLI for inspecting CMake SARIF diagnostics, build timing traces, coverage, and CDash runs.
+  cmakeAudit = pkgs.writeShellApplication {
+    name = "cmake-audit";
+    runtimeInputs = with pkgs; [
+      cmake
+      cmake-format
+      coreutils
+      cppcheck
+      findutils
+      gcovr
+      sarif-tools
+    ];
+    text = ''
+      usage() {
+        cat <<'EOF'
+      Usage: cmake-audit <command> [build-dir] [args...]
+
+      Commands:
+        trace    [build-dir]              Show latest CMake build/test instrumentation summary & trace.json path
+        sarif    [build-dir]              Run cppcheck SARIF (if compile_commands.json exists), summarize all *.sarif, & build audit-report.html
+        emacs    [build-dir]              Emit all *.sarif diagnostics in Emacs compile-mode format (clickable file:line:col)
+        coverage [build-dir]              Print line/branch coverage and generate <build-dir>/coverage.html via gcovr
+        cdash    [build-dir] [--submit]   Run CTest Dashboard with CMake 4.1 instrumentation enabled (offline unless --submit)
+        lint     [path]                   Run cmake-lint on CMakeLists.txt (default: ./CMakeLists.txt)
+      EOF
+        exit 1
+      }
+
+      detect_build_dir() {
+        local explicit="''${1:-}"
+        if [[ -n "$explicit" ]]; then
+          echo "$explicit"
+          return 0
+        fi
+        for candidate in build/audit build/debug build/coverage build; do
+          if [[ -d "$candidate" ]]; then
+            echo "$candidate"
+            return 0
+          fi
+        done
+        echo "No build directory found (pass one explicitly, e.g. 'cmake-audit trace build/debug')." >&2
+        exit 1
+      }
+
+      cmd="''${1:-}"
+      case "$cmd" in
+        trace)
+          bdir="$(detect_build_dir "''${2:-}")"
+          summary="$bdir/instrumentation/latest-summary.txt"
+          if [[ ! -f "$summary" ]]; then
+            echo "No instrumentation data yet in $bdir/instrumentation/." >&2
+            echo "Triggering manual collection via 'ctest --collect-instrumentation $bdir'..." >&2
+            ctest --collect-instrumentation "$bdir" || true
+          fi
+          if [[ -f "$summary" ]]; then
+            cat "$summary"
+          else
+            echo "Still no instrumentation snippets in $bdir (run a CMake build or ctest first)." >&2
+            exit 1
+          fi
+          ;;
+
+        sarif | emacs)
+          bdir="$(detect_build_dir "''${2:-}")"
+          if [[ -f "$bdir/compile_commands.json" ]]; then
+            echo "==> Running cppcheck SARIF scan against $bdir/compile_commands.json..." >&2
+            cppcheck \
+              --project="$bdir/compile_commands.json" \
+              --enable=warning,style,performance,portability \
+              --inline-suppr \
+              --quiet \
+              --output-format=sarif \
+              --output-file="$bdir/cppcheck.sarif" || true
+          fi
+
+          mapfile -t sarif_files < <(find "$bdir" -type f -name '*.sarif' | sort)
+          if [[ ''${#sarif_files[@]} -eq 0 ]]; then
+            echo "No *.sarif files found under $bdir (ensure CMAKE_EXPORT_SARIF=ON or run '--preset audit')." >&2
+            exit 1
+          fi
+
+          echo "==> Found ''${#sarif_files[@]} SARIF file(s) under $bdir:" >&2
+          printf '    - %s\n' "''${sarif_files[@]}" >&2
+
+          if [[ "$cmd" == "emacs" ]]; then
+            sarif emacs "''${sarif_files[@]}"
+          else
+            sarif summary "''${sarif_files[@]}"
+            sarif html --output "$bdir/audit-report.html" "''${sarif_files[@]}"
+            echo "==> Offline HTML SARIF report: $bdir/audit-report.html"
+          fi
+          ;;
+
+        coverage)
+          bdir="$(detect_build_dir "''${2:-build/coverage}")"
+          gcovr -r . --object-directory "$bdir" --exclude 'tests/.*' --exclude 'build/.*' \
+            --html-details "$bdir/coverage.html"
+          echo "==> Offline HTML coverage report: $bdir/coverage.html"
+          ;;
+
+        cdash)
+          bdir="$(detect_build_dir "''${2:-}")"
+          # Workaround: CMake 4.1.6 requires the experimental instrumentation UUID for CTest CDash XML.
+          export CTEST_USE_INSTRUMENTATION=1
+          export CTEST_EXPERIMENTAL_INSTRUMENTATION="a37d1069-1972-4901-b9c9-f194aaf2b6e0"
+          export CTEST_USE_VERBOSE_INSTRUMENTATION=1
+          if [[ "''${3:-}" == "--submit" ]]; then
+            ctest --test-dir "$bdir" -M Experimental -T Start -T Configure -T Build -T Test -T Submit
+          else
+            echo "==> Running local offline CTest Dashboard with instrumentation (pass --submit for CDash)..."
+            ctest --test-dir "$bdir" -M Experimental -T Start -T Configure -T Build -T Test
+          fi
+          ;;
+
+        lint)
+          target="''${2:-CMakeLists.txt}"
+          cmake-lint "$target"
+          ;;
+
+        *)
+          usage
+          ;;
+      esac
+    '';
+  };
 in
 {
   home.packages = toolchains.homePackages ++ [
     devInit
     devSyncRust
+    cmakeInstrumentCallback
+    cmakeAudit
   ];
+
+  # User-level CMake Build Instrumentation queries (automatic timing + memory capture across all
+  # user CMake projects; ignored inside Nix sandboxes).
+  # Workaround: CMake 4.1.6 (nixos-26.05) looks under the experimental UUID directory
+  # `instrumentation-a37d1069-1972-4901-b9c9-f194aaf2b6e0/v1/query/`, while CMake 4.3+ uses the
+  # stable `instrumentation/v1/query/` path. Installing both keeps this working across upgrades.
+  xdg.configFile = {
+    "cmake/instrumentation-a37d1069-1972-4901-b9c9-f194aaf2b6e0/v1/query/workstation.json".text =
+      cmakeInstrumentationQuery;
+    "cmake/instrumentation/v1/query/workstation.json".text = cmakeInstrumentationQuery;
+  };
 
   # Workaround: rust-analyzer needs RUST_SRC_PATH pointing at Nix's rustLibSrc so std/core/alloc
   # completion, hover docs, and jump-to-definition work 100% offline in Emacs Eglot.

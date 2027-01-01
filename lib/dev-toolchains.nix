@@ -85,7 +85,7 @@ let
     ]
   );
 
-  # C / C++ build, debugging & offline documentation tools.
+  # C / C++ build, testing, static analysis, SARIF, coverage & debugging tools.
   cppTools = with pkgs; [
     cmake
     ninja
@@ -98,6 +98,11 @@ let
     lldb
     valgrind
     clang-tools # clangd, clang-format, clang-tidy
+    cppcheck # Static analyzer (supports CMake CMAKE_CXX_CPPCHECK & SARIF output)
+    sarif-tools # CLI (`sarif summary`, `sarif html`, `sarif diff`) for CMake/compiler/cppcheck SARIF
+    gcovr # Line & branch code coverage reports (terminal + offline HTML)
+    lcov # Classic lcov/genhtml code coverage tool
+    cmake-format # cmake-format & cmake-lint for auditing CMakeLists.txt
   ];
 
   # Common C / C++ libraries automatically exposed via NIX_CFLAGS_COMPILE, NIX_LDFLAGS,
