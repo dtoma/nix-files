@@ -322,7 +322,7 @@ let
       echo "==> Fetching & vendoring common Rust crates into $mirror/vendor..."
       # Pass an absolute vendor path so vendor-config.toml works when copied into any project's .cargo/config.toml.
       (
-        cd "$mirror"
+        cd "$mirror" || exit 1
         cargo vendor --versioned-dirs "$mirror/vendor" > "$mirror/vendor-config.toml"
       )
 
