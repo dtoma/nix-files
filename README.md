@@ -11,8 +11,11 @@ Public NixOS (`nixos-26.05`) + Home Manager workstation configurations featuring
   - **Niri** scrollable-tiling Wayland compositor + **Noctalia Shell** (prebuilt from `noctalia.cachix.org`—zero 1-hour C++ builds!).
   - **GNOME** and **KDE Plasma 6** selectable anytime from the **GDM** login screen, with Noctalia scoped strictly to Niri and explicit per-desktop `xdg.portal` routing.
   - Live-editable `~/.config/niri/config.kdl` symlinked to [`dots/niri/config.kdl`](dots/niri/config.kdl) for instant hot-reload without rebuilding.
+- **Emacs 30 — Coding + Prose ([`home/emacs.nix`](home/emacs.nix), [`dots/emacs/init.el`](dots/emacs/init.el)):**
+  - Native Wayland `emacs-pgtk` daemon + Ghostty TTY (`em` / `emc`), 21 tree-sitter grammars, `eglot`, `corfu`, `apheleia`, `envrc`, `expreg`, `iedit`, `avy`, and a NANO-inspired prose writing mode (`olivetti`, `jinx`, `harper-ls`, `pandoc`).
+  - Live-editable `~/.config/emacs/` symlinked to `dots/emacs/`; see the printable desk reference in [`dots/emacs/CHEATSHEET.md`](dots/emacs/CHEATSHEET.md).
 - **Chinese Keyboard Input ([`modules/nixos/common.nix`](modules/nixos/common.nix)):**
-  - `en_US.UTF-8` + `zh_CN.UTF-8` locales, UK (`gb`) keyboard layout, Wayland-native `fcitx5` + offline `pinyin` (`cloudpinyin` disabled, toggle with `Ctrl+Space`), and `noto-fonts-cjk-sans`.
+  - `en_US.UTF-8` + `zh_CN.UTF-8` locales, UK (`gb`) keyboard layout, Wayland-native `fcitx5` + offline `pinyin` (`cloudpinyin` disabled, toggle with `Alt+Space`), and `noto-fonts-cjk-sans`.
 - **Qubes-Style Security ([`modules/nixos/appvms.nix`](modules/nixos/appvms.nix), [`modules/nixos/security.nix`](modules/nixos/security.nix)):**
   - YubiKey FIDO2 (`pcscd` + `libfido2`), reusable KVM GUI AppVMs (`appvm run discord`, backed by `systemd --user` + `journald` + Waypipe + PipeWire-Pulse audio), and an on-demand zero-idle-RAM disposable MicroVM (`dispvm ssh` / `dispvm gui <app>` / `dispvm stop`).
 - **Hosts:**
