@@ -362,6 +362,7 @@ in
           http_port = cfg.grafanaPort;
           domain = "127.0.0.1";
         };
+        security.secret_key = "$__file{/var/lib/grafana/secret_key}";
         "auth.anonymous" = {
           enabled = true;
           org_name = "Main Org.";
@@ -415,6 +416,13 @@ in
         ];
       };
     };
+
+    systemd.services.grafana.preStart = lib.mkBefore ''
+      if [ ! -s /var/lib/grafana/secret_key ]; then
+        umask 077
+        ${pkgs.openssl}/bin/openssl rand -hex 32 > /var/lib/grafana/secret_key
+      fi
+    '';
 
     environment.systemPackages = [ obsCli ];
   };
