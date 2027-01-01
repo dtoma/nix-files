@@ -85,7 +85,8 @@ let
           interfaces = [
             {
               type = "user";
-              id = "usernet-${name}";
+              # Linux IFNAMSIZ caps network interface names at 15 characters (e.g. `un-disposable`).
+              id = "un-${builtins.substring 0 12 name}";
               mac = vm.mac;
             }
           ];
