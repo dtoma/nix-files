@@ -59,7 +59,7 @@
       LC_TIME = "en_US.UTF-8";
     };
     # Native Wayland Chinese Pinyin input via Fcitx5 (works cleanly across Niri, GNOME, and KDE
-    # without IBus's non-GNOME Wayland notification spam). Toggle with Ctrl+Space.
+    # without IBus's non-GNOME Wayland notification spam). Toggle with Alt+Space (leaves Ctrl+Space free for Emacs).
     inputMethod = {
       enable = true;
       type = "fcitx5";
@@ -70,9 +70,13 @@
           fcitx5-gtk
         ];
         settings = {
-          # Privacy: never load cloudpinyin (prevents sending typed Pinyin to external servers)
-          # and silence its first-run prompt.
-          globalOptions."Behavior/DisabledAddons"."0" = "cloudpinyin";
+          globalOptions = {
+            # Privacy: never load cloudpinyin (prevents sending typed Pinyin to external servers)
+            # and silence its first-run prompt.
+            "Behavior/DisabledAddons"."0" = "cloudpinyin";
+            # Use Alt+Space instead of Ctrl+Space so Emacs `C-SPC` (set-mark-command) is never intercepted.
+            "Hotkey/TriggerKeys"."0" = "Alt+space";
+          };
           addons.pinyin.globalSection = {
             CloudPinyinEnabled = "False";
             FirstRun = "False";
