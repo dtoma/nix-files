@@ -76,6 +76,23 @@
   (setq which-key-idle-delay 0.4)
   (which-key-mode 1))
 
+;; Faster split-pane switching than `C-x o`.
+(global-set-key (kbd "M-o") #'other-window)
+
+;; Recognize common project roots even before `git init` or inside monorepos.
+(use-package project
+  :init
+  (setq project-vc-extra-root-markers
+        '("flake.nix" "Cargo.toml" "pyproject.toml" "cabal.project" "CMakeLists.txt" "go.mod")))
+
+;; Render ANSI colors in *compilation* buffers and stop at the first error.
+(use-package compile
+  :init
+  (setq compilation-scroll-output 'first-error)
+  :config
+  (require 'ansi-color)
+  (add-hook 'compilation-filter-hook #'ansi-color-compilation-filter))
+
 ;; Dynamic Wayland clipboard bridge for TTY (`emacsclient -nw`) frames.
 ;; Checks `(display-graphic-p)` at call time so GUI frames in the same daemon
 ;; keep using native PGTK clipboard integration untouched.
@@ -473,6 +490,11 @@
        (cdr (ring-ref avy-ring 0))))
     t)
   (setf (alist-get ?o avy-dispatch-alist) #'my/avy-action-embark))
+
+(use-package vundo
+  :bind ("C-x u" . vundo)
+  :config
+  (setq vundo-glyph-alist vundo-unicode-symbols))
 
 ;;;; Prose Writing (NANO-inspired)
 

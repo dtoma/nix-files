@@ -64,6 +64,7 @@
         expreg
         avy
         iedit
+        vundo
         envrc
         apheleia
         ligature

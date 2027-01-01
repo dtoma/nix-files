@@ -12,7 +12,7 @@ Public NixOS (`nixos-26.05`) + Home Manager workstation configurations featuring
   - **GNOME** and **KDE Plasma 6** selectable anytime from the **GDM** login screen, with Noctalia scoped strictly to Niri and explicit per-desktop `xdg.portal` routing.
   - Live-editable `~/.config/niri/config.kdl` symlinked to [`dots/niri/config.kdl`](dots/niri/config.kdl) for instant hot-reload without rebuilding.
 - **Emacs 30 — Coding + Prose ([`home/emacs.nix`](home/emacs.nix), [`dots/emacs/init.el`](dots/emacs/init.el)):**
-  - Native Wayland `emacs-pgtk` daemon + Ghostty TTY (`em` / `emc`), 21 tree-sitter grammars, `eglot`, `corfu`, `apheleia`, `envrc`, `expreg`, `iedit`, `avy`, and a NANO-inspired prose writing mode (`olivetti`, `jinx`, `harper-ls`, `pandoc`).
+  - Native Wayland `emacs-pgtk` daemon + Ghostty TTY (`em` / `emc`), 21 tree-sitter grammars, `eglot`, `corfu`, `apheleia`, `envrc`, `expreg`, `iedit`, `avy`, `vundo`, and a NANO-inspired prose writing mode (`olivetti`, `jinx`, `harper-ls`, `pandoc`).
   - Live-editable `~/.config/emacs/` symlinked to `dots/emacs/`; see the printable desk reference in [`dots/emacs/CHEATSHEET.md`](dots/emacs/CHEATSHEET.md).
 - **Chinese Keyboard Input ([`modules/nixos/common.nix`](modules/nixos/common.nix)):**
   - `en_US.UTF-8` + `zh_CN.UTF-8` locales, UK (`gb`) keyboard layout, Wayland-native `fcitx5` + offline `pinyin` (`cloudpinyin` disabled, toggle with `Alt+Space`), and `noto-fonts-cjk-sans`.

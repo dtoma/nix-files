@@ -32,6 +32,7 @@ Designed to fit cleanly on two printed pages.
 | Built-in Avy dispatch keys | `m` / `n` / `X` / `t` | Mark / copy / kill-in-place / teleport target (before label) |
 | Column / rectangle block | `C-x SPC` | `rectangle-mark-mode` (`C-t` insert/replace column, `C-w` cut) |
 | Built-in structural marks | `M-h` / `C-M-h` / `C-M-SPC` / `M-@` | Paragraph / function / balanced expr / word (repeatable) |
+| Visual undo tree | `C-x u` | `vundo` (`h`/`j`/`k`/`l` or arrows navigate, `q` accept, `C-g` cancel) |
 
 ---
 
@@ -41,8 +42,9 @@ Vertico + Orderless + Marginalia + Consult + Embark + Wgrep.
 
 | Key | Action |
 | :--- | :--- |
+| `M-o` | Switch to next split pane (`other-window`) |
 | `C-x b` / `C-x p b` | Switch buffer / project buffer (`consult-buffer` / `consult-project-buffer`) |
-| `C-x p f` | Find file in current project (`project-find-file`) |
+| `C-x p f` / `C-x p c` | Find project file / compile project (ANSI colors + scroll to first error) |
 | `M-s r` | Project-wide ripgrep search (`consult-ripgrep`) |
 | `M-s f` | Project-wide filename search (`consult-fd`) |
 | `M-s l` | Search lines in current buffer (`consult-line`) |
@@ -84,7 +86,7 @@ Auto-enabled in `.org` and `.md` buffers: `olivetti` (76-col centered), `visual-
 | `C-c w s` / `M-$` | Fix spelling at point (`jinx-correct`; `C-u M-$` checks whole buffer) |
 | `C-M-$` | Switch active dictionaries (`en_GB en_US`) |
 | `C-c l a` | Apply `harper-ls` grammar / style quick-fix |
-| `C-c w e` | Export current draft via Pandoc (`pdf` / `docx` / `epub` / `html`) |
+| `C-c w e` | Export current draft via Pandoc (`pdf` / `docx` / `epub` / `html`; `pdf` uses LaTeX — provide TeXLive globally or via project flake/`envrc`) |
 
 ---
 
@@ -97,6 +99,9 @@ Auto-enabled in `.org` and `.md` buffers: `olivetti` (76-col centered), `visual-
 | `C-c e a` | Allow `.envrc` in current project |
 | `C-c e r` | Reload direnv environment (picks up updated flake tools) |
 | `C-c e l` | View direnv output log |
+
+- **New project tip:** run `direnv allow` before opening files (or `C-c e a` then `C-c l R` to reconnect Eglot with the flake's LSP).
+- **Project roots:** `project.el` recognizes `flake.nix`, `Cargo.toml`, `pyproject.toml`, `cabal.project`, `CMakeLists.txt`, and `go.mod` even before `git init`.
 
 ---
 
