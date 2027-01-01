@@ -10,6 +10,8 @@ Quick reference for day-to-day commands, unified KVM MicroVMs, on-demand local o
 | :--- | :--- |
 | Test a NixOS change (reverts on reboot) | `rebuild-test` *(alias for `nh os test`)* |
 | Activate a NixOS change permanently | `rebuild` *(alias for `nh os switch`)* |
+| Boot a throwaway QEMU test VM of this host | `rebuild-vm` *(builds & runs in `/tmp`; delete `/tmp/<host>.qcow2` for a fresh disk)* |
+| Inspect `/nix/store` closure sizes interactively | `nix-tree` *(or `nix-tree /run/current-system`)* |
 | Open Emacs in Ghostty (connects to daemon) | `em [file]` |
 | Open native Wayland Emacs GUI frame | `emc [file]` |
 | Launch isolated Discord / Firefox | `appvm run discord` / `appvm run firefox` |
@@ -136,6 +138,7 @@ systemctl --user --failed                                    # Check for any fai
 | `power-profiles-daemon.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Yes | Power modes (`powerprofilesctl get`, wired into Noctalia). |
 | `tailscaled.service` | [`hosts/thinkpad/default.nix`](../hosts/thinkpad/default.nix) | Yes | Tailscale VPN mesh (`tailscale status`, `sudo tailscale up`). |
 | `apparmor.service` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Yes | Linux AppArmor LSM confinement. |
+| `earlyoom.service` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Yes | Prevents desktop freezes under memory pressure during heavy builds (kills runaway builds first alongside `nix-daemon` `OOMScoreAdjust = 500`). |
 | `nix-gc.timer` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Weekly | Automatic garbage collection (`--delete-older-than 30d`). Manual clean: `nh clean all --keep 5` |
 | `opensnitchd.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Yes | Lightweight passive OpenSnitch eBPF outbound flow monitor (`process -> dst_ip:port` → `journald`). Run `opensnitch-ui` anytime. |
 | `opentelemetry-collector` / `prometheus` / `prometheus-node-exporter` / `loki` / `grafana` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | **On demand** | Heavy local LGTM stack (`127.0.0.1` only). Start with `obs start`, pause with `obs stop` (set `autoStartStack = true` to run at boot). |

@@ -21,6 +21,8 @@
       emc = "emacsclient -c -n -a ''";
       rebuild = "nh os switch";
       rebuild-test = "nh os test";
+      # Run in /tmp so ./result and <host>.qcow2 never dirty ~/nix-files.
+      rebuild-vm = "(cd /tmp && nixos-rebuild build-vm --flake /etc/nixos#$(hostname) && ./result/bin/run-$(hostname)-vm)";
       dev-cpp = "nix develop /etc/nixos#cpp --offline";
       dev-py = "nix develop /etc/nixos#python --offline";
       dev-rs = "nix develop /etc/nixos#rust --offline";

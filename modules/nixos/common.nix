@@ -1,10 +1,22 @@
-{ pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   nixpkgs.config.allowUnfree = true;
 
+  # Cap retained EFI boot entries so the 1 GiB /boot partition does not fill up across rebuilds.
+  boot.loader.systemd-boot.configurationLimit = lib.mkDefault 15;
+
   # Flakes, store optimization, automatic GC, and prebuilt Noctalia binary cache.
   nix = {
+    # Make `nix shell nixpkgs#<pkg>` reuse the pinned local 26.05 store path instantly and offline.
+    registry.nixpkgs.flake = inputs.nixpkgs;
+    daemonCPUSchedPolicy = "idle";
+    daemonIOSchedClass = "idle";
     settings = {
       experimental-features = [
         "nix-command"
@@ -29,6 +41,9 @@
       options = "--delete-older-than 30d";
     };
   };
+
+  # Keep Niri/Wayland and audio responsive during Nix builds and kill a runaway build before the desktop session.
+  systemd.services.nix-daemon.serviceConfig.OOMScoreAdjust = 500;
 
   # Clean NixOS rebuild CLI (`nh os switch`, `nh os test`, `nh clean all`).
   programs.nh = {
@@ -128,6 +143,12 @@
   };
 
   services = {
+    # Reclaim RAM gracefully before the kernel OOM-freezes the desktop during heavy builds.
+    earlyoom = {
+      enable = true;
+      freeMemThreshold = 5;
+      freeSwapThreshold = 10;
+    };
     upower.enable = true;
     # Disabled by default to avoid running the CUPS daemon when not printing;
     # flip to `true` and rebuild whenever you need to print.
@@ -189,6 +210,7 @@
     jq
     nfs-utils
     nix-prefetch-git
+    nix-tree
     ripgrep
     vlc
     wget
