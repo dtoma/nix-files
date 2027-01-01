@@ -149,6 +149,7 @@ systemctl --user --failed                                    # Check for any fai
 | `prometheus.service` / `prometheus-node-exporter.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only metrics store (`127.0.0.1:9090`, 7-day retention) & hardware/battery/thermal/Wi-Fi/systemd exporter (`127.0.0.1:9100`). |
 | `loki.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only Loki 3.x OTLP log store (`127.0.0.1:3100`, 7-day compactor retention). |
 | `grafana.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only Grafana UI (`http://127.0.0.1:3001`, read-only anonymous Viewer, pre-provisioned dashboards). |
+| `opensnitchd.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | OpenSnitch eBPF per-process outbound network monitor (`DefaultAction=allow`, logs every `process -> dst_ip:port` via syslog into Loki/Grafana). Run `opensnitch-ui` anytime for interactive inspection/rules. |
 
 ---
 
@@ -159,7 +160,7 @@ Defined in [`modules/nixos/observability.nix`](../modules/nixos/observability.ni
 - **Grafana UI:** `http://127.0.0.1:3001` (instant read-only Viewer access, zero login needed)
 - **Pre-provisioned Dashboards:**
   1. **Workstation Hardware & Power** *(default home)* — CPU, RAM, NVMe free space & I/O, battery % & live wattage, CPU/NVMe/Wi-Fi temperatures.
-  2. **Network & Firewall Monitor** — per-interface Rx/Tx throughput (`wlp1s0`, `tailscale0`), Wi-Fi signal dBm, TCP socket states, firewall refused packets & NetworkManager/Tailscale logs.
+  2. **Network & Firewall Monitor** — per-interface Rx/Tx throughput (`wlp1s0`, `tailscale0`), Wi-Fi signal dBm, TCP socket states, OpenSnitch eBPF per-process outbound connections (`process -> IP:port`), firewall refused packets & NetworkManager/Tailscale logs.
   3. **Systemd, AppVMs & Security Logs** — active/failed systemd units, journald error spikes, `appvm-*` / `microvm@*` logs, and `sudo` / `polkit` / `bolt` / `apparmor` events.
 - **Quick CLI:**
   ```bash

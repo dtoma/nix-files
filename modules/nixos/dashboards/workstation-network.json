@@ -190,6 +190,39 @@
           "expr": "{service_name=\"systemd-journal\"} |~ \"NetworkManager|tailscaled|wpa_supplicant\""
         }
       ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Outbound Process Connections / min (OpenSnitch eBPF)",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 21 },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "New Outbound Flows / min",
+          "expr": "sum(count_over_time({service_name=\"systemd-journal\"} |= \"opensnitch-flow\" [1m]))"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "logs",
+      "title": "Process Outbound Connections (process -> dst IP:port via OpenSnitch)",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 28 },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"systemd-journal\"} |= \"opensnitch-flow\""
+        }
+      ]
     }
   ]
 }

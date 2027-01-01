@@ -23,6 +23,9 @@ let
         loki.service
         grafana.service
       )
+      ${lib.optionalString cfg.enableOpenSnitch ''
+        UNITS+=(opensnitchd.service)
+      ''}
       ${lib.optionalString cfg.enableTempo ''
         UNITS+=(tempo.service)
       ''}
@@ -74,6 +77,10 @@ in
       default = true;
     };
 
+    enableOpenSnitch = lib.mkEnableOption "OpenSnitch eBPF per-process outbound connection monitor (silent allow/log -> journald -> Loki)" // {
+      default = true;
+    };
+
     grafanaPort = lib.mkOption {
       type = lib.types.port;
       default = 3001;
@@ -104,6 +111,32 @@ in
   config = lib.mkIf cfg.enable {
     # Log refused inbound connections on hotel/travel Wi-Fi so they show up in the Network & Firewall dashboard.
     networking.firewall.logRefusedConnections = true;
+
+    # Per-process outbound network visibility via OpenSnitch eBPF in silent monitor/log mode:
+    # Allows traffic without interrupting travel UX while logging every `process -> dst_ip:port`
+    # via RFC5424 syslog -> journald -> OTel Collector -> Loki/Grafana. Run `opensnitch-ui` anytime
+    # for live inspection or interactive rules.
+    services.opensnitch = lib.mkIf cfg.enableOpenSnitch {
+      enable = true;
+      settings = {
+        DefaultAction = "allow";
+        DefaultDuration = "once";
+        InterceptUnknown = false;
+        ProcMonitorMethod = "ebpf";
+        Firewall = "nftables";
+        LogLevel = 2;
+        Server = {
+          LogFile = "/dev/stdout";
+          Loggers = [
+            {
+              Name = "syslog";
+              Format = "rfc5424";
+              Tag = "opensnitch-flow";
+            }
+          ];
+        };
+      };
+    };
 
     # Rich hardware, battery, thermal, Wi-Fi, and systemd metrics on localhost only (scraped by OTel Collector).
     services.prometheus.exporters.node = {
@@ -411,6 +444,6 @@ in
       fi
     '';
 
-    environment.systemPackages = [ obsCli ];
+    environment.systemPackages = [ obsCli ] ++ lib.optional cfg.enableOpenSnitch pkgs.opensnitch-ui;
   };
 }
