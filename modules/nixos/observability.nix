@@ -144,18 +144,6 @@ in
             };
           };
 
-          hostmetrics = {
-            collection_interval = "30s";
-            scrapers = {
-              cpu = { };
-              disk = { };
-              filesystem = { };
-              load = { };
-              memory = { };
-              network = { };
-            };
-          };
-
           journald = {
             directory = "/var/log/journal";
             priority = "info";
@@ -230,7 +218,6 @@ in
               receivers = [
                 "otlp"
                 "prometheus"
-                "hostmetrics"
               ];
               processors = [
                 "memory_limiter"
