@@ -1,6 +1,6 @@
 # nix-files
 
-Public NixOS + Home Manager workstation configurations featuring the **NNN Stack (NixOS + Niri + Noctalia Shell)** with **GNOME** and **KDE Plasma 6** fallbacks, Chinese Pinyin input, and Qubes-style sandboxing (`nixpak` + `microvm.nix`).
+Public NixOS (`nixos-26.05`) + Home Manager workstation configurations featuring the **NNN Stack (NixOS + Niri + Noctalia Shell)** with **GNOME** and **KDE Plasma 6** fallbacks, Chinese Pinyin input, and Qubes-style KVM AppVMs (`microvm.nix`).
 
 > **Security Policy — Zero Secrets in Public Git:**
 > This repository intentionally contains **zero secrets, zero private MAC addresses, zero personal domains, and zero homelab credentials**. Keep sensitive homelab infrastructure and `sops-nix` secrets off GitHub entirely (e.g., on your local Synology NAS / self-hosted Git or encrypted Restic backups).
@@ -12,9 +12,9 @@ Public NixOS + Home Manager workstation configurations featuring the **NNN Stack
   - **GNOME** and **KDE Plasma 6** selectable anytime from the **GDM** login screen, with Noctalia scoped strictly to Niri and explicit per-desktop `xdg.portal` routing.
   - Live-editable `~/.config/niri/config.kdl` symlinked to [`dots/niri/config.kdl`](dots/niri/config.kdl) for instant hot-reload without rebuilding.
 - **Chinese Keyboard Input ([`modules/nixos/common.nix`](modules/nixos/common.nix)):**
-  - `en_US.UTF-8` + `zh_CN.UTF-8` locales, UK (`gb`) keyboard layout, `IBus` + `pinyin` engine (auto-started in Niri too), and `noto-fonts-cjk-sans`.
-- **Qubes-Style Security ([`modules/nixos/security.nix`](modules/nixos/security.nix)):**
-  - YubiKey FIDO2 (`pcscd` + `libfido2`), opt-in Bubblewrap-sandboxed Firefox (`workstation.security.sandboxedFirefox = true`), and an on-demand zero-idle-RAM disposable MicroVM (`dispvm ssh` / `dispvm gui <app>` / `dispvm stop`).
+  - `en_US.UTF-8` + `zh_CN.UTF-8` locales, UK (`gb`) keyboard layout, Wayland-native `fcitx5` + offline `pinyin` (`cloudpinyin` disabled, toggle with `Ctrl+Space`), and `noto-fonts-cjk-sans`.
+- **Qubes-Style Security ([`modules/nixos/appvms.nix`](modules/nixos/appvms.nix), [`modules/nixos/security.nix`](modules/nixos/security.nix)):**
+  - YubiKey FIDO2 (`pcscd` + `libfido2`), reusable KVM GUI AppVMs (`appvm run discord`, backed by `systemd --user` + `journald` + Waypipe + PipeWire-Pulse audio), and an on-demand zero-idle-RAM disposable MicroVM (`dispvm ssh` / `dispvm gui <app>` / `dispvm stop`).
 - **Hosts:**
   - `thinkpad` — Lenovo ThinkPad X13 Gen 4 (`21J3CTO1WW`, AMD Ryzen 7 PRO 7840U, Radeon 780M, 32 GB RAM).
   - `desktop` — NVIDIA RTX 3060 gaming + photo editing workstation stub.

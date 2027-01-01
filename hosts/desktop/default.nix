@@ -53,7 +53,6 @@
   services.tailscale.enable = true;
 
   workstation.security = {
-    sandboxedFirefox = false;
     disposableVm = {
       enable = true;
       vcpu = 4;

@@ -3,7 +3,6 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Temporary pin for linux-firmware 20261124 (pre-regression nixos-26.05 commit, Dec 24 2026).
     # Upstream linux-firmware 20261224 breaks Qualcomm QCNFA765/WCN6855 hw2.1 (ath11k_pci error -110,
     # Linux Kernel Bugzilla #222492). Remove once upstream reverts/fixes WCN6855 amss.bin.
@@ -20,16 +19,9 @@
     # overriding nixpkgs breaks cache hashes and forces a ~1h local C++ build.
     noctalia.url = "github:noctalia-dev/noctalia-shell/cachix";
 
-    # Qubes-style workstation security (zero secrets in this public repo):
-    impermanence.url = "github:nix-community/impermanence";
-
+    # KVM AppVMs & disposable MicroVMs (zero secrets in this public repo):
     microvm = {
       url = "github:microvm-nix/microvm.nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    nixpak = {
-      url = "github:nixpak/nixpak";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -38,7 +30,6 @@
     {
       self,
       nixpkgs,
-      nixpkgs-unstable,
       home-manager,
       nixos-hardware,
       ...
@@ -46,14 +37,6 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-
-      # Expose `pkgs.unstable.*` cleanly when you want a newer package without moving off 26.05.
-      unstableOverlay = _final: prev: {
-        unstable = import nixpkgs-unstable {
-          inherit (prev.stdenv.hostPlatform) system;
-          config.allowUnfree = true;
-        };
-      };
 
       mkWorkstation =
         {
@@ -64,7 +47,6 @@
           inherit system;
           specialArgs = { inherit inputs; };
           modules = [
-            { nixpkgs.overlays = [ unstableOverlay ]; }
             ./modules/nixos/common.nix
             ./modules/nixos/desktop-nnn.nix
             ./modules/nixos/security.nix

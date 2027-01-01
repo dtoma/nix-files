@@ -57,7 +57,6 @@
 
   # Qubes-style security options:
   workstation.security = {
-    sandboxedFirefox = false; # Flip true to isolate Firefox from ~/.ssh & local secrets
     disposableVm = {
       enable = true; # 0 MB RAM / 0% battery until you run `dispvm ssh` or `dispvm gui <app>`
       vcpu = 4;

@@ -9,53 +9,6 @@
 let
   cfg = config.workstation.security;
 
-  mkNixPak = inputs.nixpak.lib.nixpak {
-    inherit lib pkgs;
-  };
-
-  # Bubblewrap-sandboxed Firefox with full native Wayland/GPU/PipeWire acceleration
-  # and zero access to ~/.ssh, ~/.config/sops/age, or ~/.gnupg.
-  sandboxedFirefox = mkNixPak {
-    config =
-      { sloth, ... }:
-      {
-        app.package = pkgs.firefox;
-        flatpak.appId = "org.mozilla.firefox";
-
-        dbus.policies = {
-          "org.freedesktop.portal.Desktop" = "talk";
-          "org.freedesktop.portal.Documents" = "talk";
-          "org.freedesktop.Notifications" = "talk";
-          "org.a11y.Bus" = "talk";
-        };
-
-        gpu.enable = true;
-        gpu.provider = "bundle";
-        fonts.enable = true;
-        locale.enable = true;
-
-        bubblewrap = {
-          network = true;
-          sockets = {
-            wayland = true;
-            pipewire = true;
-            pulse = true;
-          };
-          bind = {
-            rw = [
-              (sloth.concat' sloth.homeDir "/Downloads")
-              (sloth.concat' sloth.homeDir "/.mozilla")
-              (sloth.concat' sloth.xdgCacheHome "/mozilla")
-            ];
-            ro = [
-              "/etc/resolv.conf"
-              "/etc/ssl/certs"
-            ];
-          };
-        };
-      };
-  };
-
   dispVmCli = pkgs.writeShellApplication {
     name = "dispvm";
     runtimeInputs = with pkgs; [
@@ -139,13 +92,10 @@ in
 {
   imports = [
     ./appvms.nix
-    inputs.impermanence.nixosModules.impermanence
     inputs.microvm.nixosModules.host
   ];
 
   options.workstation.security = {
-    sandboxedFirefox = lib.mkEnableOption "Replace stock Firefox with NixPak/Bubblewrap-sandboxed Firefox";
-
     disposableVm = {
       enable = lib.mkEnableOption "On-demand Qubes-style disposable MicroVM (0 idle RAM/battery)" // {
         default = true;
@@ -175,16 +125,12 @@ in
     services.pcscd.enable = true;
     services.udev.packages = [ pkgs.yubikey-personalization ];
 
-    programs.firefox.enable = lib.mkIf cfg.sandboxedFirefox (lib.mkForce false);
-
     environment.systemPackages =
       with pkgs;
       [
-        bubblewrap
         libfido2
         yubikey-manager
       ]
-      ++ lib.optional cfg.sandboxedFirefox sandboxedFirefox.config.env
       ++ lib.optionals cfg.disposableVm.enable [
         waypipe
         dispVmCli
