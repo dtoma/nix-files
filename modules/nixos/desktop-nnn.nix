@@ -6,6 +6,8 @@
 }:
 
 {
+  imports = [ ./firefox-policies.nix ];
+
   # Swanky NNN Stack (NixOS + Niri + Noctalia) as primary Wayland session,
   # with GNOME and KDE Plasma 6 selectable as full fallbacks in GDM at login.
 
@@ -82,7 +84,7 @@
   services.gnome.gnome-keyring.enable = true;
 
   # Core apps & Niri Wayland companions (XWayland via xwayland-satellite, clipboard, auth agent).
-  programs.firefox.enable = true;
+  # Host Firefox is enabled with hardened enterprise policies via ./firefox-policies.nix.
 
   environment.systemPackages =
     (with pkgs; [

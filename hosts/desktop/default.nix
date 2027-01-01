@@ -16,7 +16,10 @@
 
   networking.hostName = "desktop";
 
-  boot.loader.systemd-boot.enable = true;
+  boot.loader.systemd-boot = {
+    enable = true;
+    editor = false; # Prevent boot-menu `init=/bin/sh` kernel param tampering
+  };
   boot.loader.efi.canTouchEfiVariables = true;
   boot.supportedFilesystems = [ "nfs" ];
 

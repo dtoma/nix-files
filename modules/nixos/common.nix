@@ -15,10 +15,9 @@
         "root"
         "@wheel"
       ];
-      trusted-users = [
-        "root"
-        "@wheel"
-      ];
+      # Keep trusted-users restricted to root: in Nix, trusted-users is equivalent to
+      # passwordless root via nix-daemon. Global caches below work for @wheel without it.
+      trusted-users = [ "root" ];
       extra-substituters = [ "https://noctalia.cachix.org" ];
       extra-trusted-public-keys = [
         "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
@@ -130,7 +129,9 @@
 
   services = {
     upower.enable = true;
-    printing.enable = true;
+    # Disabled by default to avoid running the CUPS daemon when not printing;
+    # flip to `true` and rebuild whenever you need to print.
+    printing.enable = false;
     pulseaudio.enable = false;
     pipewire = {
       enable = true;
@@ -140,17 +141,37 @@
     };
   };
   security.rtkit.enable = true;
+  security.apparmor.enable = true;
 
-  # Kernel hardening defaults.
+  # Kernel & process hardening defaults (mature, zero-breakage workstation baseline).
   boot.kernel.sysctl = {
     "kernel.kptr_restrict" = 2;
     "kernel.dmesg_restrict" = 1;
+    "kernel.yama.ptrace_scope" = 1; # Block unprivileged cross-process memory snooping
+    "kernel.unprivileged_bpf_disabled" = 1; # Close unprivileged eBPF LPE attack surface
+    "net.core.bpf_jit_harden" = 2;
+    "fs.protected_hardlinks" = 1;
+    "fs.protected_symlinks" = 1;
+    "fs.suid_dumpable" = 0; # Prevent SUID binaries from dumping sensitive core files
     "net.ipv4.conf.all.rp_filter" = 1;
     "net.ipv4.conf.default.rp_filter" = 1;
     "net.ipv4.conf.all.accept_redirects" = 0;
     "net.ipv6.conf.all.accept_redirects" = 0;
     "net.ipv4.tcp_syncookies" = 1;
   };
+
+  # Blacklist unused legacy network protocols & filesystems (classic kernel CVE surface).
+  boot.blacklistedKernelModules = [
+    "dccp"
+    "sctp"
+    "rds"
+    "tipc"
+    "cramfs"
+    "freevxfs"
+    "jffs2"
+    "hfs"
+    "hfsplus"
+  ];
 
   # Primary user (no secrets or SSH keys committed here; manage SSH keys locally or via YubiKey).
   users.users.dtoma = {
