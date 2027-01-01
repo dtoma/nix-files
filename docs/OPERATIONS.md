@@ -17,6 +17,7 @@ Quick reference for day-to-day commands, KVM AppVMs, and all `systemd` user/syst
 | Follow AppVM logs live | `appvm logs discord -f` |
 | Copy a download out of Firefox AppVM | `appvm pull firefox Downloads/file.pdf .` |
 | Spin up a wipe-on-close disposable shell | `dispvm ssh` *(then `dispvm stop`)* |
+| Open local Grafana dashboards | `http://127.0.0.1:3001` *(or `obs status` / `obs stop` / `obs start`)* |
 
 ---
 
@@ -144,10 +145,34 @@ systemctl --user --failed                                    # Check for any fai
 | `apparmor.service` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Linux AppArmor LSM confinement. |
 | `nix-gc.timer` | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Weekly automatic garbage collection (`--delete-older-than 30d`).<br>Manual clean: `nh clean all --keep 5` |
 | `cups.service` *(disabled)* | [`modules/nixos/common.nix`](../modules/nixos/common.nix) | Intentionally disabled (`services.printing.enable = false`); flip to `true` when you need to print. |
+| `opentelemetry-collector.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Local OTel Collector (`127.0.0.1:4317/:4318`) scraping `node_exporter`, `hostmetrics`, and `journald`, exporting to local Prometheus & Loki (and optionally dual-exporting to the homelab NUC). |
+| `prometheus.service` / `prometheus-node-exporter.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only metrics store (`127.0.0.1:9090`, 7-day retention) & hardware/battery/thermal/Wi-Fi/systemd exporter (`127.0.0.1:9100`). |
+| `loki.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only Loki 3.x OTLP log store (`127.0.0.1:3100`, 7-day compactor retention). |
+| `grafana.service` | [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) | Localhost-only Grafana UI (`http://127.0.0.1:3001`, read-only anonymous Viewer, pre-provisioned dashboards). |
 
 ---
 
-## 6. Centralized Logging (`journalctl`)
+## 6. Local Observability Stack (`obs` & Grafana)
+
+Defined in [`modules/nixos/observability.nix`](../modules/nixos/observability.nix) with declarative dashboards in [`modules/nixos/dashboards/`](../modules/nixos/dashboards/). All services bind strictly to **`127.0.0.1`** (zero exposed ports when traveling).
+
+- **Grafana UI:** `http://127.0.0.1:3001` (instant read-only Viewer access, zero login needed)
+- **Pre-provisioned Dashboards:**
+  1. **Workstation Hardware & Power** *(default home)* — CPU, RAM, NVMe free space & I/O, battery % & live wattage, CPU/NVMe/Wi-Fi temperatures.
+  2. **Network & Firewall Monitor** — per-interface Rx/Tx throughput (`wlp1s0`, `tailscale0`), Wi-Fi signal dBm, TCP socket states, firewall refused packets & NetworkManager/Tailscale logs.
+  3. **Systemd, AppVMs & Security Logs** — active/failed systemd units, journald error spikes, `appvm-*` / `microvm@*` logs, and `sudo` / `polkit` / `bolt` / `apparmor` events.
+- **Quick CLI:**
+  ```bash
+  obs status    # Check service states and live RAM footprint of each component
+  obs stop      # Pause the stack (e.g. long flight on battery)
+  obs start     # Resume the stack
+  obs url       # Print http://127.0.0.1:3001
+  ```
+- **Staging for Homelab:** Edit JSON dashboards in [`modules/nixos/dashboards/`](../modules/nixos/dashboards/), run `nh os test`, verify live at `http://127.0.0.1:3001`, then promote to `dtoma/homelab`. Set `workstation.observability.enableTempo = true` to test traces locally, or set `remoteGateway = "nuc.tailnet.ts.net:4317"` to dual-export to your homelab NUC.
+
+---
+
+## 7. Centralized Logging (`journalctl`)
 
 ```bash
 # AppVM GUI / Waypipe / app stdout+stderr (user journal)
@@ -169,7 +194,7 @@ systemctl --failed
 
 ---
 
-## 7. Live-Editable Configs vs. NixOS Rebuild
+## 8. Live-Editable Configs vs. NixOS Rebuild
 
 | File(s) | Reload Mechanism | Needs `nh os switch`? |
 | :--- | :--- | :---: |

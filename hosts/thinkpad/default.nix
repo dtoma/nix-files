@@ -89,6 +89,16 @@
     };
   };
 
+  # Local localhost-only OTel + Prometheus + Loki + Grafana stack (http://127.0.0.1:3001).
+  # Lets you monitor battery/thermals/Wi-Fi/AppVMs offline while traveling and stage dashboard
+  # changes locally before promoting them to `dtoma/homelab`.
+  workstation.observability = {
+    enable = true;
+    retentionDays = 7;
+    enableTempo = false; # Flip true when testing OTel/OpenFeature traces locally
+    # remoteGateway = "nuc.tailnet.ts.net:4317"; # Uncomment once homelab NUC OTel Gateway is live
+  };
+
   environment.systemPackages = with pkgs; [
     fwupd
     wireguard-tools

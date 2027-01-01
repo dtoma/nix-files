@@ -50,6 +50,7 @@
             ./modules/nixos/common.nix
             ./modules/nixos/desktop-nnn.nix
             ./modules/nixos/security.nix
+            ./modules/nixos/observability.nix
             hostPath
             home-manager.nixosModules.home-manager
             {
