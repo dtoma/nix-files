@@ -65,6 +65,23 @@
       };
     };
 
+    git = {
+      enable = true;
+      settings = {
+        # Stop Git HTTPS prompts from falling back to NixOS's $SSH_ASKPASS (seahorse/ssh-askpass),
+        # while leaving Seahorse untouched for real SSH keys.
+        core.askPass = "";
+        # Automatically use SSH for your own GitHub repos (public & private) while keeping
+        # third-party public GitHub repos on plain HTTPS.
+        url."git@github.com:dtoma/".insteadOf = "https://github.com/dtoma/";
+      };
+    };
+
+    gh = {
+      enable = true;
+      settings.git_protocol = "ssh";
+    };
+
     home-manager.enable = true;
   };
 
