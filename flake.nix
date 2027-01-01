@@ -37,6 +37,7 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
+      devToolchains = import ./lib/dev-toolchains.nix pkgs;
 
       mkWorkstation =
         {
@@ -49,6 +50,7 @@
           modules = [
             ./modules/nixos/common.nix
             ./modules/nixos/desktop-nnn.nix
+            ./modules/nixos/dev.nix
             ./modules/nixos/security.nix
             ./modules/nixos/observability.nix
             hostPath
@@ -86,13 +88,51 @@
         };
       };
 
-      devShells.${system}.default = pkgs.mkShell {
-        packages = with pkgs; [
-          git
-          nh
-          nixfmt
-          statix
-        ];
+      # Offline-ready devShells (all inputs & packages are pinned in /nix/store by modules/nixos/dev.nix).
+      # Use directly via `nix develop /etc/nixos#<name> --offline` or in `.envrc`: `use flake /etc/nixos#<name>`.
+      devShells.${system} = {
+        default = pkgs.mkShell {
+          packages = with pkgs; [
+            git
+            nh
+            nixfmt
+            statix
+          ];
+        };
+
+        cpp = pkgs.mkShell {
+          nativeBuildInputs = devToolchains.cppTools ++ devToolchains.commonTools;
+          buildInputs = devToolchains.cppLibs;
+        };
+
+        cpp-clang = (pkgs.mkShell.override { stdenv = pkgs.clangStdenv; }) {
+          nativeBuildInputs = devToolchains.cppTools ++ devToolchains.commonTools;
+          buildInputs = devToolchains.cppLibs;
+        };
+
+        python = pkgs.mkShell {
+          packages = devToolchains.pythonTools ++ devToolchains.commonTools;
+        };
+
+        rust = pkgs.mkShell {
+          nativeBuildInputs = devToolchains.rustTools ++ devToolchains.commonTools;
+          RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
+        };
+
+        haskell = pkgs.mkShell {
+          packages = devToolchains.haskellTools ++ devToolchains.commonTools;
+        };
+
+        all = pkgs.mkShell {
+          nativeBuildInputs =
+            devToolchains.commonTools
+            ++ devToolchains.cppTools
+            ++ devToolchains.pythonTools
+            ++ devToolchains.rustTools
+            ++ devToolchains.haskellTools;
+          buildInputs = devToolchains.cppLibs;
+          RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
+        };
       };
     };
 }

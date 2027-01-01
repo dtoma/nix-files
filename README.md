@@ -14,6 +14,9 @@ Public NixOS (`nixos-26.05`) + Home Manager workstation configurations featuring
 - **Emacs 30 — Coding + Prose ([`home/emacs.nix`](home/emacs.nix), [`dots/emacs/init.el`](dots/emacs/init.el)):**
   - Native Wayland `emacs-pgtk` daemon + Ghostty TTY (`em` / `emc`), 21 tree-sitter grammars, `eglot`, `corfu`, `apheleia`, `envrc`, `expreg`, `iedit`, `avy`, `vundo`, and a NANO-inspired prose writing mode (`olivetti`, `jinx`, `harper-ls`, `pandoc`).
   - Live-editable `~/.config/emacs/` symlinked to `dots/emacs/`; see the printable desk reference in [`dots/emacs/CHEATSHEET.md`](dots/emacs/CHEATSHEET.md).
+- **Offline Development Toolchains ([`lib/dev-toolchains.nix`](lib/dev-toolchains.nix), [`home/dev.nix`](home/dev.nix), [`modules/nixos/dev.nix`](modules/nixos/dev.nix)):**
+  - Always-available, GC-pinned **C++**, **Python**, **Rust**, and **Haskell** compilers, debuggers, curated offline libraries (`fmt`/`Catch2`/`Eigen`/`Boost`, `numpy`/`scipy`/`fastapi`/`pytest`, `ghcWithHoogle` + offline Hoogle DB, `RUST_SRC_PATH`), per-language `devShells` (`#cpp`, `#cpp-clang`, `#python`, `#rust`, `#haskell`, `#all`), `dev-init` scaffolder, and `dev-sync-rust` offline crate mirror.
+  - See [`docs/DEV-ENVIRONMENTS.md`](docs/DEV-ENVIRONMENTS.md) for the full offline workflow & pre-flight checklist.
 - **Chinese Keyboard Input ([`modules/nixos/common.nix`](modules/nixos/common.nix)):**
   - `en_US.UTF-8` + `zh_CN.UTF-8` locales, UK (`gb`) keyboard layout, Wayland-native `fcitx5` + offline `pinyin` (`cloudpinyin` disabled, toggle with `Alt+Space`), and `noto-fonts-cjk-sans`.
 - **Qubes-Style Security & Operations ([`modules/nixos/appvms.nix`](modules/nixos/appvms.nix), [`modules/nixos/security.nix`](modules/nixos/security.nix)):**

@@ -5,6 +5,7 @@
 
 {
   imports = [
+    ./dev.nix
     ./emacs.nix
     ./noctalia.nix
     ./niri.nix
