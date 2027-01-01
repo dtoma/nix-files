@@ -18,6 +18,8 @@ Quick reference for day-to-day commands, KVM AppVMs, and all `systemd` user/syst
 | Copy a download out of Firefox AppVM | `appvm pull firefox Downloads/file.pdf .` |
 | Spin up a wipe-on-close disposable shell | `dispvm ssh` *(then `dispvm stop`)* |
 | Open local Grafana dashboards | `http://127.0.0.1:3001` *(or `obs status` / `obs stop` / `obs start`)* |
+| Scaffold an offline C++/Python/Rust/Haskell project | `dev-init <lang> [dir]` *(see [`docs/DEV-ENVIRONMENTS.md`](DEV-ENVIRONMENTS.md))* |
+| Pre-cache Rust crates before traveling | `dev-sync-rust` |
 
 ---
 
